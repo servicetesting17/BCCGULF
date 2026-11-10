@@ -30,6 +30,12 @@ namespace BCCGULF.Constants
         public const string Mid1 = "bcc_mid1";
         /// <summary>Type: String, RequiredLevel: None, MaxLength: 100, Format: Text</summary>
         public const string Mid1Location = "bcc_mid1location";
+        /// <summary>Type: String, RequiredLevel: None, MaxLength: 100, Format: Text</summary>
+        public const string Mid2 = "bcc_mid2";
+        /// <summary>Type: String, RequiredLevel: None, MaxLength: 100, Format: Text</summary>
+        public const string Mid2Location = "bcc_mid2location";
+        /// <summary>Type: String, RequiredLevel: None, Format: Text (shift code from the biometric API)</summary>
+        public const string WorkingShift = "bcc_workingshift";
         /// <summary>Type: Boolean, RequiredLevel: None, True: 1, False: 0, DefaultValue: False</summary>
         public const string IsProcessed = "bcc_isprocessed";
         /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_project</summary>
@@ -61,6 +67,8 @@ namespace BCCGULF.Constants
         
           /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_project </summary>
         public const string Project = "bcc_projectid";
+        /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_leaverequest</summary>
+        public const string LeaveRequest = "new_leaverequestid";
 
 
         #endregion Attributes

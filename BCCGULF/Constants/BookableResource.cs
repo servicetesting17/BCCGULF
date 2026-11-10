@@ -100,6 +100,8 @@ namespace BCCGULF.Constants
         public const string LeaveEndDate = "bcc_leaveenddate";
         /// <summary>Type: DateTime, RequiredLevel: None</summary>
         public const string LeaveStartDate = "bcc_leavestartdate";
+        /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_shift</summary>
+        public const string Shift = "new_shift";
         /// <summary>Type: String, RequiredLevel: None, MaxLength: 100, Format: Text</summary>
         public const string LabourCardNo = "bcc_labourcardno";
         /// <summary>Type: Lookup, RequiredLevel: None, Targets: systemuser</summary>

@@ -82,6 +82,11 @@ namespace BCCGULF.Plugins
                 tracingService.Trace("Bookable Resource leave dates set. Start: {0}, End: {1}",
                     resourceUpdate[BookableResource.LeaveStartDate], resourceUpdate[BookableResource.LeaveEndDate]);
 
+                // ── Step 3b: Link the resource's attendance records within the leave dates ──
+                LinkAttendanceRecords(service, context.PrimaryEntityId, bookableResourceRef,
+                    postImage.GetAttributeValue<DateTime?>(LeaveRequest.StartTime),
+                    postImage.GetAttributeValue<DateTime?>(LeaveRequest.EndTime), tracingService);
+
                 // ── Step 4: Get LeaveDays (null → 0) ──
                 decimal leaveDays = postImage.Contains(LeaveRequest.LeaveDays) && postImage[LeaveRequest.LeaveDays] != null
                     ? postImage.GetAttributeValue<decimal>(LeaveRequest.LeaveDays)
@@ -160,6 +165,40 @@ namespace BCCGULF.Plugins
                 throw new InvalidPluginExecutionException(
                     "An error occurred in OnApproveLeaveRequest plugin: " + ex.Message, ex);
             }
+        }
+
+        /// <summary>
+        /// Sets the Leave Request lookup on the resource's attendance records dated between the
+        /// leave Start and End dates (inclusive, by calendar day). Records already linked are left as is.
+        /// </summary>
+        private static void LinkAttendanceRecords(IOrganizationService service, Guid leaveRequestId,
+            EntityReference bookableResourceRef, DateTime? startTime, DateTime? endTime, ITracingService tracingService)
+        {
+            if (!startTime.HasValue || !endTime.HasValue)
+            {
+                tracingService.Trace("Leave Start/End date missing. Attendance records not linked.");
+                return;
+            }
+
+            var query = new QueryExpression(Attendence.EntityName)
+            {
+                ColumnSet = new ColumnSet(Attendence.Date)
+            };
+            query.Criteria.AddCondition(Attendence.Employee_ID, ConditionOperator.Equal, bookableResourceRef.Id);
+            query.Criteria.AddCondition(Attendence.Date, ConditionOperator.OnOrAfter, startTime.Value.Date);
+            query.Criteria.AddCondition(Attendence.Date, ConditionOperator.OnOrBefore, endTime.Value.Date);
+            query.Criteria.AddCondition(Attendence.LeaveRequest, ConditionOperator.Null);
+
+            var attendances = service.RetrieveMultiple(query);
+            foreach (var attendance in attendances.Entities)
+            {
+                var attendanceUpdate = new Entity(Attendence.EntityName, attendance.Id);
+                attendanceUpdate[Attendence.LeaveRequest] = new EntityReference(LeaveRequest.EntityName, leaveRequestId);
+                service.Update(attendanceUpdate);
+            }
+
+            tracingService.Trace("Attendance records linked to the Leave Request: {0} ({1:dd/MM/yyyy} - {2:dd/MM/yyyy})",
+                attendances.Entities.Count, startTime.Value, endTime.Value);
         }
 
         /// <summary>
