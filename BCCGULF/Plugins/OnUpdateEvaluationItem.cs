@@ -24,10 +24,14 @@ namespace BCCGULF.Plugins
                 return;
             }
 
-            var target = context.PostEntityImages["PostImage"];
-
-            if (target.LogicalName != EvaluationItem.EntityName)
+            var inputTarget = (Entity)context.InputParameters["Target"];
+            if (inputTarget.LogicalName != EvaluationItem.EntityName)
                 return;
+
+            // Post Image when registered, otherwise the saved record
+            var target = context.PostEntityImages.Contains("PostImage")
+                ? context.PostEntityImages["PostImage"]
+                : service.Retrieve(EvaluationItem.EntityName, inputTarget.Id, new ColumnSet(EvaluationItem.Evaluation));
 
             try
             {
@@ -78,6 +82,7 @@ namespace BCCGULF.Plugins
                       <entity name='{0}'>
                         <attribute name='{1}' />
                         <attribute name='{2}' />
+                        <attribute name='{5}' />
                         <filter type='and'>
                           <condition attribute='statecode' operator='eq' value='0' />
                           <condition attribute='{3}' operator='eq' value='{4}' />
@@ -88,7 +93,8 @@ namespace BCCGULF.Plugins
                     EvaluationItem.ManagerInput,   // {1} bcc_managerinput
                     EvaluationItem.PrimaryKey,     // {2} bcc_evaluationitemid
                     EvaluationItem.Evaluation,     // {3} bcc_evaluationid
-                    evaluationRef.Id);             // {4} evaluation id
+                    evaluationRef.Id,              // {4} evaluation id
+                    EvaluationItem.Weightage);     // {5} bcc_weightage
 
                 var evaluationItems = service.RetrieveMultiple(new FetchExpression(fetchXml));
                 tracingService.Trace("Evaluation Items found: {0}", evaluationItems.Entities.Count);
@@ -117,9 +123,15 @@ namespace BCCGULF.Plugins
                     return;
                 }
 
-                // ── Step 4: Calculate average of all ManagerInput values ──
-                int averageManagerInput = (int)managerInputs.Sum(mi => mi.Value);
-                tracingService.Trace("Average Manager Input: {0}", averageManagerInput);
+                // ── Step 4: Score % = total Manager Input / total Weightage × 100 ──
+                // (equals the plain total when the weightages add up to 100)
+                int totalManagerInput = managerInputs.Sum(mi => mi.Value);
+                int totalWeightage = evaluationItems.Entities.Sum(item => item.GetAttributeValue<int?>(EvaluationItem.Weightage) ?? 0);
+                decimal scorePercentage = totalWeightage > 0
+                    ? Math.Round(totalManagerInput * 100m / totalWeightage, 2)
+                    : totalManagerInput;
+                tracingService.Trace("Total Manager Input: {0}, Total Weightage: {1}, Score: {2}%",
+                    totalManagerInput, totalWeightage, scorePercentage);
 
                 // ── Step 5: Fetch all active Grade records ──
                 string gradeFetchXml = string.Format(@"
@@ -147,42 +159,44 @@ namespace BCCGULF.Plugins
                     return;
                 }
 
-                // ── Step 6: Match average to grade based on percentage ranges ──
+                // ── Step 6: Match the score to a grade — the grade with the highest lower bound the score reaches ──
+                // Ranges touch each other ("100-85", "85-70", "69-50", "< 50"), so every score gets exactly one grade
                 int? matchedGradeOptionValue = null;
+                decimal matchedLowerBound = decimal.MinValue;
                 foreach (var grade in grades.Entities)
                 {
-                    string percentageRange = grade.Contains(Grade.Percentage)
-                        ? grade.GetAttributeValue<string>(Grade.Percentage)
-                        : "";
+                    string percentageRange = grade.GetAttributeValue<string>(Grade.Percentage) ?? "";
+                    var gradeValue = grade.GetAttributeValue<OptionSetValue>(Grade.Grade_);
+                    decimal? lowerBound = GetLowerBound(percentageRange);
 
-                    tracingService.Trace("Grade: {0}, Percentage Range: {1}", 
-                        grade.GetAttributeValue<string>(Grade.PrimaryName), percentageRange);
+                    tracingService.Trace("Grade: {0}, Percentage Range: {1}, Lower bound: {2}",
+                        grade.GetAttributeValue<string>(Grade.PrimaryName), percentageRange,
+                        lowerBound.HasValue ? lowerBound.Value.ToString() : "not recognised");
 
-                    if (IsAverageInRange(averageManagerInput, percentageRange))
+                    if (gradeValue == null || !lowerBound.HasValue)
+                        continue;
+
+                    if (scorePercentage >= lowerBound.Value && lowerBound.Value > matchedLowerBound)
                     {
-                        int gradeOptionValue = grade.Contains(Grade.Grade_)
-                            ? grade.GetAttributeValue<OptionSetValue>(Grade.Grade_).Value
-                            : 0;
-                        matchedGradeOptionValue = gradeOptionValue;
-                        tracingService.Trace("Matched Grade: {0} (Option Value: {1})", 
-                            grade.GetAttributeValue<string>(Grade.PrimaryName), gradeOptionValue);
-                        break;
+                        matchedLowerBound = lowerBound.Value;
+                        matchedGradeOptionValue = gradeValue.Value;
                     }
                 }
 
                 if (matchedGradeOptionValue == null)
                 {
-                    tracingService.Trace("Could not match average to any grade range.");
+                    tracingService.Trace("Could not match score {0}% to any grade range.", scorePercentage);
                     return;
                 }
+                tracingService.Trace("Matched Grade Option Value: {0}", matchedGradeOptionValue);
 
                 // ── Step 7: Update Evaluation record with matched grade ──
                 var updateEvaluation = new Entity(Evaluation.EntityName, evaluationRef.Id);
                 updateEvaluation[Evaluation.Rating] = new OptionSetValue(matchedGradeOptionValue.Value);
                 service.Update(updateEvaluation);
 
-                tracingService.Trace("Evaluation record updated with Grade Rating. Average: {0}, Matched Grade Option Value: {1}",
-                    averageManagerInput, matchedGradeOptionValue);
+                tracingService.Trace("Evaluation record updated with Grade Rating. Score: {0}%, Matched Grade Option Value: {1}",
+                    scorePercentage, matchedGradeOptionValue);
                 tracingService.Trace("OnUpdateEvaluationItem: Plugin execution completed successfully.");
             }
             catch (Exception ex)
@@ -194,59 +208,34 @@ namespace BCCGULF.Plugins
         }
 
         /// <summary>
-        /// Determines if the average percentage falls within a grade's percentage range.
-        /// Supports formats like: "100-85%", "85-70%", "69-50%", "< 50%", "<50%"
-        /// Boundary logic: Higher boundary is inclusive, lower boundary is exclusive.
-        /// Example: For "85-70%", average >= 85 is in this range, average < 85 goes to next lower range.
+        /// Lower bound (inclusive) of a grade's percentage range, or null when the text isn't recognised.
+        /// Supports "100-85%", "85 - 70 %", "69-50%" (lower = smaller number) and "< 50%" / "<50%" (lower = no bound).
+        /// The score gets the grade with the highest lower bound it reaches, so 85 → "100-85", 70 → "85-70",
+        /// 69.5 → "69-50", 50 → "69-50", 49 → "< 50".
         /// </summary>
-        private static bool IsAverageInRange(int average, string percentageRange)
+        private static decimal? GetLowerBound(string percentageRange)
         {
             if (string.IsNullOrWhiteSpace(percentageRange))
-                return false;
-
-            percentageRange = percentageRange.Trim().Replace("%", "").Trim();
+                return null;
 
             // Normalize common less-than characters (some records use a unicode '˂' instead of ASCII '<')
-            percentageRange = percentageRange.Replace("˂", "<").Replace("＜", "<").Replace("‹", "<");
+            string range = percentageRange.Replace("%", "").Replace("˂", "<").Replace("＜", "<").Replace("‹", "<").Trim();
 
-            // Handle "< 50" or "<50" format (less than)
-            if (percentageRange.Contains("<"))
+            // "< 50" — everything below the other grades
+            if (range.StartsWith("<"))
+                return decimal.MinValue / 2;
+
+            string[] parts = range.Split('-');
+            if (parts.Length == 2
+                && decimal.TryParse(new string(parts[0].Where(c => char.IsDigit(c) || c == '.').ToArray()),
+                    System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal first)
+                && decimal.TryParse(new string(parts[1].Where(c => char.IsDigit(c) || c == '.').ToArray()),
+                    System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal second))
             {
-                int idx = percentageRange.IndexOf('<');
-                string numberStr = new string(percentageRange.Substring(idx + 1)
-                    .Where(c => char.IsDigit(c)).ToArray());
-                if (int.TryParse(numberStr, out int threshold))
-                {
-                    return average < threshold;
-                }
+                return Math.Min(first, second);
             }
 
-            // Handle "100-85" format (range)
-            if (percentageRange.Contains("-"))
-            {
-                string[] parts = percentageRange.Split('-');
-                if (parts.Length == 2)
-                {
-                    string highStr = new string(parts[0].Where(c => char.IsDigit(c)).ToArray());
-                    string lowStr = new string(parts[1].Where(c => char.IsDigit(c)).ToArray());
-
-                    if (int.TryParse(highStr, out int high) && int.TryParse(lowStr, out int low))
-                    {
-                        // Ensure high is the larger number
-                        if (high < low)
-                        {
-                            int temp = high;
-                            high = low;
-                            low = temp;
-                        }
-
-                        // Boundary logic: high is inclusive, low is exclusive
-                        return average <= high && average > low;
-                    }
-                }
-            }
-
-            return false;
+            return null;
         }
     }
 }

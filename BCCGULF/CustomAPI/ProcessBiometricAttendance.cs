@@ -20,8 +20,8 @@ namespace BCCGULF.CustomAPI
     ///
     /// attendanceDate is the attendance day (and the day of the time entry created from it), except when the
     /// punches, checked against the employee's CRM shift, belong to a shift that started the previous day
-    /// (In PM / Out AM, or only the morning part of an overnight shift) — see BelongsToPreviousDay — or when only an
-    /// Out (AM) came and the previous day's attendance is missing or has no Out yet.
+    /// (In PM / Out AM, or an In after midnight within an overnight shift) — see BelongsToPreviousDay.
+    /// A row with only an Out stays on attendanceDate.
     /// A row without punches is skipped only while the employee's shift hasn't started yet, so night shifts are not
     /// created as empty (absent) records in the morning. Without a shift on the Bookable Resource the record is
     /// always created.
@@ -86,32 +86,7 @@ namespace BCCGULF.CustomAPI
 
                 string dateReason;
                 if (BelongsToPreviousDay(inTimeOfDay, outTimeOfDay, shift, out dateReason))
-                {
                     attendanceDate = attendanceDate.AddDays(-1);
-                }
-                else if (!inTimeOfDay.HasValue && outTimeOfDay.HasValue && outTimeOfDay.Value < Noon)
-                {
-                    // Only Out (AM) came: it ends the previous day's shift, unless the previous day's attendance
-                    // already has its own Out
-                    var previous = GetExistingAttendance(service, resourceRef, attendanceDate.AddDays(-1));
-                    string previousOut = previous != null ? previous.GetAttributeValue<string>(Attendence.OutTime) : null;
-
-                    if (previous == null)
-                    {
-                        attendanceDate = attendanceDate.AddDays(-1);
-                        dateReason = "Only Out AM and no attendance on the previous day — previous day.";
-                    }
-                    else if (string.IsNullOrWhiteSpace(previousOut))
-                    {
-                        attendanceDate = attendanceDate.AddDays(-1);
-                        dateReason = string.Format("Only Out AM, and the previous day's attendance (In {0}) has no Out — previous day.",
-                            previous.GetAttributeValue<string>(Attendence.InTime) ?? "none");
-                    }
-                    else
-                    {
-                        dateReason = string.Format("Only Out AM, but the previous day's attendance already has Out {0} — same day.", previousOut);
-                    }
-                }
                 tracingService.Trace("Attendance date {0:yyyy-MM-dd}: {1}", attendanceDate, dateReason);
 
                 // A row without punches is skipped only while the employee's shift hasn't started yet;
@@ -244,8 +219,8 @@ namespace BCCGULF.CustomAPI
         /// <summary>
         /// True when the row's punches belong to a shift that started the previous day:
         ///   - In PM and Out AM (crossed midnight) — for any shift, flagged in the reason when the CRM shift is a day shift;
-        ///   - overnight CRM shift and only the morning part was punched: no In with Out AM,
-        ///     or In after midnight but before the shift end (late arrival) with Out AM or missing.
+        ///   - overnight CRM shift and In after midnight but before the shift end (late arrival) with Out AM or missing.
+        /// A row with only an Out stays on the API date.
         /// </summary>
         private static bool BelongsToPreviousDay(TimeSpan? inTime, TimeSpan? outTime, ShiftTimes shift, out string reason)
         {
@@ -264,19 +239,11 @@ namespace BCCGULF.CustomAPI
                 return true;
             }
 
-            if (shift != null && shift.Overnight)
+            if (shift != null && shift.Overnight
+                && inAm && inTime.Value < shift.End && (!outTime.HasValue || outAm))
             {
-                if (!inTime.HasValue && outAm)
-                {
-                    reason = string.Format("Only Out AM for overnight shift '{0}' — previous day.", shift.Name);
-                    return true;
-                }
-
-                if (inAm && inTime.Value < shift.End && (!outTime.HasValue || outAm))
-                {
-                    reason = string.Format("In after midnight, before the end of overnight shift '{0}' — previous day.", shift.Name);
-                    return true;
-                }
+                reason = string.Format("In after midnight, before the end of overnight shift '{0}' — previous day.", shift.Name);
+                return true;
             }
 
             reason = "same day as the API row.";
@@ -295,7 +262,7 @@ namespace BCCGULF.CustomAPI
         {
             var query = new QueryExpression(Attendence.EntityName)
             {
-                ColumnSet = new ColumnSet(Attendence.Status, Attendence.InTime, Attendence.OutTime),
+                ColumnSet = new ColumnSet(Attendence.Status),
                 TopCount = 1
             };
             query.Criteria.AddCondition(Attendence.Employee_ID, ConditionOperator.Equal, resourceRef.Id);

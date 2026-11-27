@@ -1,6 +1,8 @@
 using BCCGULF.Constants;
 using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 using System;
 
@@ -114,11 +116,22 @@ namespace BCCGULF.Plugins
                     return;
                 }
 
-                // ── Step 4: Extract Type and Department values ──
-                int typeValue = bookableResource.GetAttributeValue<OptionSetValue>(BookableResource.Type).Value;
-                int departmentValue = bookableResource.GetAttributeValue<OptionSetValue>(BookableResource.Department).Value;
+                // ── Step 4: Map Type and Department to the Evaluation Matrix option values by label ──
+                // The option set values differ between Bookable Resource and Evaluation Matrix, the labels match
+                string typeLabel = GetOptionLabel(service, bookableResource, BookableResource.Type);
+                string departmentLabel = GetOptionLabel(service, bookableResource, BookableResource.Department);
 
-                tracingService.Trace("Type: {0}, Department: {1}", typeValue, departmentValue);
+                int? typeValue = GetOptionValueByLabel(service, EvaluationMatrix.EntityName, EvaluationMatrix.ApplicableTo, typeLabel);
+                int? departmentValue = GetOptionValueByLabel(service, EvaluationMatrix.EntityName, EvaluationMatrix.Department, departmentLabel);
+
+                tracingService.Trace("Type: '{0}' -> {1}, Department: '{2}' -> {3}",
+                    typeLabel, typeValue?.ToString() ?? "no match", departmentLabel, departmentValue?.ToString() ?? "no match");
+
+                if (!typeValue.HasValue || !departmentValue.HasValue)
+                {
+                    tracingService.Trace("No Evaluation Matrix option matches the Type / Department label. Exiting.");
+                    return;
+                }
 
                 // ── Step 5: Fetch Evaluation Matrix items matching Type and Department ──
                 string fetchXml = string.Format(@"
@@ -144,8 +157,8 @@ namespace BCCGULF.Plugins
                     EvaluationMatrix.Weightage,        // {4} bcc_weightage
                     EvaluationMatrix.Remarks,          // {5} bcc_remarks
                     EvaluationMatrix.PrimaryName,      // {6} bcc_name
-                    typeValue,                         // {7} type option value
-                    departmentValue);                  // {8} department option value
+                    typeValue.Value,                   // {7} type option value (Evaluation Matrix)
+                    departmentValue.Value);            // {8} department option value (Evaluation Matrix)
 
                 var evaluationMatrices = service.RetrieveMultiple(new FetchExpression(fetchXml));
                 tracingService.Trace("Evaluation Matrix items found: {0}", evaluationMatrices.Entities.Count);
@@ -227,6 +240,56 @@ namespace BCCGULF.Plugins
                 throw new InvalidPluginExecutionException(
                     "An error occurred in OnCreateEvaluation plugin: " + ex.Message, ex);
             }
+        }
+
+        /// <summary>
+        /// Label of an option set value on the record — the formatted value, or the metadata label when not returned
+        /// </summary>
+        private static string GetOptionLabel(IOrganizationService service, Entity record, string attributeName)
+        {
+            if (record.FormattedValues.Contains(attributeName))
+                return record.FormattedValues[attributeName];
+
+            int value = record.GetAttributeValue<OptionSetValue>(attributeName).Value;
+            foreach (var option in GetOptions(service, record.LogicalName, attributeName))
+            {
+                if (option.Value == value)
+                    return option.Label?.UserLocalizedLabel?.Label;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Option set value of the attribute whose label matches (trimmed, case-insensitive, any language), or null
+        /// </summary>
+        private static int? GetOptionValueByLabel(IOrganizationService service, string entityName, string attributeName, string label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+                return null;
+
+            foreach (var option in GetOptions(service, entityName, attributeName))
+            {
+                if (option.Label == null)
+                    continue;
+
+                foreach (var localizedLabel in option.Label.LocalizedLabels)
+                {
+                    if (string.Equals(localizedLabel.Label?.Trim(), label.Trim(), StringComparison.OrdinalIgnoreCase))
+                        return option.Value;
+                }
+            }
+            return null;
+        }
+
+        private static OptionMetadataCollection GetOptions(IOrganizationService service, string entityName, string attributeName)
+        {
+            var response = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+            {
+                EntityLogicalName = entityName,
+                LogicalName = attributeName,
+                RetrieveAsIfPublished = true
+            });
+            return ((EnumAttributeMetadata)response.AttributeMetadata).OptionSet.Options;
         }
 
         /// <summary>

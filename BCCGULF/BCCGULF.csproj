@@ -150,6 +150,8 @@
     <Compile Include="Plugins\OnCreateLeaveRequest.cs" />
     <Compile Include="Plugins\OnCreateUpdateRoster.cs" />
     <Compile Include="Plugins\OnUpdateLeaveRequestAttendance.cs" />
+    <Compile Include="Plugins\OnUpdateLeaveRequestName.cs" />
+    <Compile Include="Plugins\OnReceiveAttendanceEmailReply.cs" />
     <Compile Include="Plugins\OnCreateAttendanceSetLeaveRequest.cs" />
     <Compile Include="Plugins\OnUpdateEvaluationItem.cs" />
     <Compile Include="Plugins\OnUpdateGratuityOpeningBalance.cs" />

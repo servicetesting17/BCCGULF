@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monthly Attendance Report</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: "Segoe UI", sans-serif;
+            background: #f5f6fa;
+            color: #323130;
+            padding: 16px;
+            font-size: 13px;
+        }
+
+        .card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 16px 20px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.10);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #0078d4;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #0078d4;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #201f1e;
+            margin-bottom: 4px;
+        }
+
+        select {
+            padding: 6px 10px;
+            font-size: 13px;
+            font-family: "Segoe UI", sans-serif;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background: #fff;
+            min-width: 110px;
+        }
+
+        button {
+            padding: 7px 16px;
+            font-size: 13px;
+            font-family: "Segoe UI", sans-serif;
+            font-weight: 600;
+            border-radius: 4px;
+            border: 1px solid #0078d4;
+            cursor: pointer;
+            background: #0078d4;
+            color: #fff;
+        }
+
+        button.secondary {
+            background: #fff;
+            color: #0078d4;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        input[type="date"] {
+            padding: 5px 8px;
+            font-size: 13px;
+            font-family: "Segoe UI", sans-serif;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        select:disabled {
+            background: #f3f2f1;
+            color: #a19f9d;
+        }
+
+        button.link {
+            background: none;
+            border: none;
+            color: #0078d4;
+            font-weight: 400;
+            padding: 7px 4px;
+            text-decoration: underline;
+        }
+
+        .or {
+            font-size: 12px;
+            color: #605e5c;
+            padding-bottom: 8px;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        .status {
+            font-size: 12px;
+            color: #605e5c;
+            margin-bottom: 8px;
+            min-height: 16px;
+        }
+
+        .status.error {
+            color: #a4262c;
+            font-weight: 600;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            margin-bottom: 12px;
+            font-size: 12px;
+        }
+
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .legend i {
+            display: inline-block;
+            width: 16px;
+            height: 12px;
+            border: 1px solid #999;
+        }
+
+        .grid-wrap {
+            overflow: auto;
+            max-height: calc(100vh - 260px);
+            border: 1px solid #c8c6c4;
+        }
+
+        table {
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 12px;
+        }
+
+        th,
+        td {
+            border-right: 1px solid #c8c6c4;
+            border-bottom: 1px solid #c8c6c4;
+            padding: 3px 4px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            background: #1F4E79;
+            color: #fff;
+            z-index: 2;
+            font-weight: 600;
+        }
+
+        thead th.weekend {
+            background: #00B0F0;
+            color: #000;
+        }
+
+        thead th small {
+            display: block;
+            font-weight: 400;
+            font-size: 10px;
+        }
+
+        td.day {
+            min-width: 26px;
+        }
+
+        .sticky {
+            position: sticky;
+            background: #fff;
+            z-index: 1;
+            text-align: left;
+        }
+
+        thead th.sticky {
+            z-index: 3;
+            background: #1F4E79;
+        }
+
+        .c-sr {
+            left: 0;
+            min-width: 44px;
+            max-width: 44px;
+            text-align: center;
+        }
+
+        .c-emp {
+            left: 44px;
+            min-width: 90px;
+            max-width: 90px;
+        }
+
+        .c-name {
+            left: 134px;
+            min-width: 200px;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .c-type {
+            left: 334px;
+            min-width: 70px;
+            max-width: 70px;
+            border-right: 2px solid #8a8886;
+        }
+
+        /* Leave Type multi-select */
+        .multi {
+            position: relative;
+        }
+
+        .multi-btn {
+            background: #fff;
+            color: #323130;
+            border: 1px solid #ccc;
+            font-weight: 400;
+            min-width: 200px;
+            text-align: left;
+            padding: 6px 10px;
+        }
+
+        .multi-btn::after {
+            content: "\25BE";
+            float: right;
+            margin-left: 8px;
+            color: #605e5c;
+        }
+
+        .multi-panel {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            z-index: 10;
+            background: #fff;
+            border: 1px solid #c8c6c4;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            padding: 6px 0;
+            min-width: 260px;
+        }
+
+        .multi.open .multi-panel {
+            display: block;
+        }
+
+        .multi-panel label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 12px;
+            font-weight: 400;
+            margin: 0;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .multi-panel label:hover {
+            background: #f3f2f1;
+        }
+
+        .multi-panel i {
+            display: inline-block;
+            width: 14px;
+            height: 10px;
+            border: 1px solid #999;
+        }
+
+        .multi-panel .multi-actions {
+            border-top: 1px solid #edebe9;
+            margin-top: 4px;
+            padding: 6px 12px 2px;
+        }
+
+        .pager {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .empty {
+            padding: 30px;
+            text-align: center;
+            color: #605e5c;
+        }
+    </style>
+</head>
+
+<body>
+<script>window.Xrm = { WebApi: {
+  retrieveMultipleRecords: function (entity, q) {
+    return new Promise(function (resolve) {
+      if (entity === "bcc_holiday") return resolve({ entities: [{ bcc_holidaydate: "2026-10-07", bcc_holidayenddate: "2026-10-08" }, { bcc_holidaydate: "2026-11-03", bcc_holidayenddate: "2026-11-04" }] });
+      var fetch = decodeURIComponent(q.replace("?fetchXml=", ""));
+      var page = +/page='(\d+)'/.exec(fetch)[1], count = +/count='(\d+)'/.exec(fetch)[1];
+      var from = /on-or-after' value='([\d-]+)'/.exec(fetch)[1], to = /on-or-before' value='([\d-]+)'/.exec(fetch)[1];
+      var p = function (s) { var a = s.split('-'); return new Date(+a[0], a[1] - 1, +a[2]); };
+      var k = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      var all = [], types = ["Annual Leave - Staff", "Sick Leave-Staff", "UNPAID SICK LEAVE- STAFF", "Factory Visit", "Compassionate Leave - Staff", "Compensatory Leave- comp off", "Paternity Leave - Staff", "Haj Leave", "Absent"];
+      var typeF = null, tm = /<condition attribute='new_type' operator='in'>(.*?)<\/condition>/.exec(fetch);
+      if (tm) typeF = (tm[1].match(/\d+/g) || []).map(Number);
+      for (var e = 1; e <= 300; e++) for (var d = p(from); d <= p(to); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        if (d > new Date(2026, 10, 21)) continue;
+        var tv = [100000000, 100000001, 100000002][e % 3]; if (typeF !== null && typeF.indexOf(tv) < 0) continue;
+        if (e % 7 === 0 && d.getDate() === 12) continue;
+        var r = { _new_employee_id_value: "emp" + e, new_date: k(d), "br.name": "Employee " + e, "br.bcc_userid": "TGC" + String(e).padStart(4, "0"), bcc_intime: "08:05", bcc_outtime: "17:00", "br.new_type": tv, "br.new_type@OData.Community.Display.V1.FormattedValue": ({100000000:"Worker",100000001:"Staff",100000002:"Man Power Supply"})[tv] };
+        if (e <= 9 && d.getDate() >= 13 && d.getDate() <= 16) { r["lt.bcc_name"] = types[e - 1]; r._new_leaverequestid_value = "lr"; r.bcc_intime = null; r.bcc_outtime = null; }
+        all.push(r);
+      }
+      resolve({ entities: all.slice((page - 1) * count, page * count) });
+    });
+  } } };
+</script>
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Monthly Attendance Report</span>
+        </div>
+
+        <div class="toolbar">
+            <div class="field">
+                <label for="month">Month</label>
+                <select id="month"></select>
+            </div>
+            <div class="field">
+                <label for="year">Year</label>
+                <select id="year"></select>
+            </div>
+            <div class="or">or</div>
+            <div class="field">
+                <label for="dateFrom">Date From</label>
+                <input id="dateFrom" type="date" />
+            </div>
+            <div class="field">
+                <label for="dateTo">Date To</label>
+                <input id="dateTo" type="date" />
+            </div>
+            <button id="clearDatesBtn" type="button" class="link" title="Clear the date range and use Month / Year">Clear dates</button>
+            <div class="field">
+                <label>Type</label>
+                <div id="typeFilter" class="multi">
+                    <button type="button" class="multi-btn">All</button>
+                    <div class="multi-panel"></div>
+                </div>
+            </div>
+            <div class="field">
+                <label>Leave Type</label>
+                <div id="leaveFilter" class="multi">
+                    <button type="button" class="multi-btn">All</button>
+                    <div class="multi-panel"></div>
+                </div>
+            </div>
+            <button id="runBtn" type="button">Run Report</button>
+
+            <div class="spacer"></div>
+
+            <div class="field">
+                <label for="exportType">Export as</label>
+                <select id="exportType">
+                    <option value="excel">Excel</option>
+                    <option value="pdf">PDF</option>
+                </select>
+            </div>
+            <button id="exportBtn" type="button" class="secondary" disabled>Export</button>
+
+            <div class="pager">
+                <button id="prevBtn" type="button" class="secondary" disabled>&lsaquo; Prev</button>
+                <span id="pageInfo">Page 0 of 0</span>
+                <button id="nextBtn" type="button" class="secondary" disabled>Next &rsaquo;</button>
+            </div>
+        </div>
+
+        <div id="legend" class="legend"></div>
+        <div id="status" class="status"></div>
+
+        <div class="grid-wrap">
+            <div id="grid" class="empty">Select a month and year (or a date range of up to 31 days), then click Run Report.</div>
+        </div>
+    </div>
+
+    <script>
+        "use strict";
+
+        // ── Settings ──────────────────────────────────────────────────────────
+        var PAGE_SIZE = 250;
+        var FETCH_PAGE_SIZE = 5000;
+        var MAX_RANGE_DAYS = 31;
+        var DAY_MS = 86400000;
+        var MONTHS = ["January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"];
+        var WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+        var LIBS = {
+            excel: ["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"],
+            pdf: ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+                "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"]
+        };
+
+        // Fixed statuses (Excel legend)
+        var STATUS = {
+            weekend: { label: "Non Working Days", fill: "#00B0F0", text: "#000000" },
+            holiday: { label: "Public & Approved Holidays", fill: "#FFFF00", text: "#000000" },
+            present: { label: "Working", fill: "#FFFFFF", text: "#000000" },
+            absent: { label: "Absent", fill: "#BFBFBF", text: "#000000" },
+            future: { label: "", fill: "#FFFFFF", text: "#A19F9D" }
+        };
+
+        // Leave colours — the Excel legend ("TGC Attendance" sheet), same colours
+        var LEAVE = {
+            approved: { label: "Approved Leave", fill: "#00B050", text: "#FFFFFF" },
+            bereavement: { label: "Bereavement Leave", fill: "#8FAADC", text: "#000000" },
+            businessTrip: { label: "Business Trip", fill: "#7030A0", text: "#FFFFFF" },
+            sickWithCert: { label: "Sick Leave with Certificate", fill: "#535353", text: "#FFFFFF" },
+            sickWithoutCert: { label: "Sick Leave without Certificate", fill: "#C55A11", text: "#FFFFFF" },
+            lwp: { label: "Leave without Pay (LWP)", fill: "#FF0000", text: "#FFFFFF" },
+            paternity: { label: "Paternity", fill: "#44546A", text: "#FFFFFF" },
+            compOff: { label: "Approved /Compoff", fill: "#A9D18E", text: "#000000" }
+        };
+        var LEAVE_DEFAULT = { label: "Other Leave", fill: "#FFC000", text: "#000000" };
+
+        // CRM Leave Type name → Excel legend. Names are compared without case, spaces or punctuation,
+        // so "Annual Leave- Worker" and "Annual Leave - Worker" both match.
+        var LEAVE_TYPE_MAP = {
+            "Annual Leave - Staff": LEAVE.approved,
+            "Annual Leave- Worker": LEAVE.approved,
+            "Emergency Leave- Staff": LEAVE.approved,
+            "Emergency Leave- worker": LEAVE.approved,
+            "Haj Leave": LEAVE.approved,
+            "Special Ocassion Leave - Staff": LEAVE.approved,
+            "Compassionate Leave - Staff": LEAVE.bereavement,
+            "Factory Visit": LEAVE.businessTrip,
+            "Interview Drive": LEAVE.businessTrip,
+            "Sick Leave-Staff": LEAVE.sickWithCert,
+            "Sick Leave - worker": LEAVE.sickWithCert,
+            "Sick Leave staff - Half pay": LEAVE.sickWithCert,
+            "UNPAID SICK LEAVE- STAFF": LEAVE.lwp,
+            "Paternity Leave - Staff": LEAVE.paternity,
+            "Compensatory Leave- comp off": LEAVE.compOff,
+            "Absent": STATUS.absent
+        };
+
+        function normalizeName(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+
+        var LEAVE_TYPE_LOOKUP = {};
+        Object.keys(LEAVE_TYPE_MAP).forEach(function (name) { LEAVE_TYPE_LOOKUP[normalizeName(name)] = LEAVE_TYPE_MAP[name]; });
+
+        // Leave Type filter — the coloured leave types (Excel legend) plus Absent
+        var LEAVE_FILTER_OPTIONS = [LEAVE.approved, LEAVE.bereavement, LEAVE.businessTrip, LEAVE.sickWithCert,
+            LEAVE.sickWithoutCert, LEAVE.lwp, LEAVE.paternity, LEAVE.compOff, STATUS.absent];
+
+        // Bookable Resource Type (new_type); replaced by the CRM option labels when they can be read
+        var RESOURCE_TYPES = [
+            { value: 100000001, label: "Staff" },
+            { value: 100000000, label: "Worker" },
+            { value: 100000002, label: "Man Power Supply" }
+        ];
+
+        // ── State ─────────────────────────────────────────────────────────────
+        var report = null;      // { dates: [Date], title, sheetName, fileTag, holidays, today, rows: [...] }
+        var currentPage = 1;
+
+        // ── Helpers ───────────────────────────────────────────────────────────
+        function getXrm() {
+            try { if (window.parent && window.parent.Xrm && window.parent.Xrm.WebApi) return window.parent.Xrm; } catch (e) { }
+            if (window.Xrm && window.Xrm.WebApi) return window.Xrm;
+            throw new Error("Dataverse context (Xrm) is not available. Open this page from the app.");
+        }
+
+        function $(id) { return document.getElementById(id); }
+
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+        function escapeHtml(s) {
+            return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+            });
+        }
+
+        function setStatus(text, isError) {
+            var el = $("status");
+            el.textContent = text || "";
+            el.className = "status" + (isError ? " error" : "");
+        }
+
+        // Exact Leave Type name first; for new types not in the map, a best guess from the name
+        function leaveStyle(leaveTypeName) {
+            var key = normalizeName(leaveTypeName);
+            if (LEAVE_TYPE_LOOKUP[key]) return LEAVE_TYPE_LOOKUP[key];
+            if (/unpaid|withoutpay|lwp/.test(key)) return LEAVE.lwp;
+            if (key.indexOf("sick") >= 0) return LEAVE.sickWithCert;
+            if (/bereavement|compassionate/.test(key)) return LEAVE.bereavement;
+            if (/compensatory|compoff/.test(key)) return LEAVE.compOff;
+            if (/paternity|maternity/.test(key)) return LEAVE.paternity;
+            if (key.indexOf("annual") >= 0) return LEAVE.approved;
+            return LEAVE_DEFAULT;
+        }
+
+        // Date-only "2026-10-05" or ISO date-time → { y, m (1-12), d } in the user's local time
+        function toDateParts(value) {
+            if (!value) return null;
+            var s = String(value);
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.substring(0, 10));
+            if (s.length <= 10 || /T00:00:00(\.0+)?$/.test(s)) {
+                if (m) return { y: +m[1], m: +m[2], d: +m[3] };
+            }
+            var dt = new Date(s);
+            if (isNaN(dt.getTime())) return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+            return { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate() };
+        }
+
+        // Date → "YYYY-MM-DD" (local date, used as the key for days)
+        function dateKey(date) {
+            return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+        }
+
+        // "YYYY-MM-DD" from an <input type="date"> → local Date at midnight (null when empty / invalid)
+        function parseInputDate(value) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+            return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+        }
+
+        function addDays(date, days) {
+            return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+        }
+
+        function formatDate(date) {
+            return pad(date.getDate()) + " " + MONTHS[date.getMonth()].substring(0, 3) + " " + date.getFullYear();
+        }
+
+        function naturalCompare(a, b) {
+            return String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
+        }
+
+        // ── Init ──────────────────────────────────────────────────────────────
+        function init() {
+            var now = new Date();
+            var monthSel = $("month"), yearSel = $("year");
+            // Blank option, shown while a date range is used
+            [monthSel, yearSel].forEach(function (sel) {
+                var blank = document.createElement("option");
+                blank.value = ""; blank.textContent = ""; blank.hidden = true;
+                sel.appendChild(blank);
+            });
+            MONTHS.forEach(function (name, i) {
+                var o = document.createElement("option");
+                o.value = i + 1; o.textContent = name;
+                if (i === now.getMonth()) o.selected = true;
+                monthSel.appendChild(o);
+            });
+            for (var y = now.getFullYear() + 1; y >= now.getFullYear() - 3; y--) {
+                var o = document.createElement("option");
+                o.value = y; o.textContent = y;
+                if (y === now.getFullYear()) o.selected = true;
+                yearSel.appendChild(o);
+            }
+
+            renderLegend();
+
+            $("dateFrom").addEventListener("change", onDateRangeChange);
+            $("dateTo").addEventListener("change", onDateRangeChange);
+            $("clearDatesBtn").addEventListener("click", function () {
+                $("dateFrom").value = "";
+                $("dateTo").value = "";
+                onDateRangeChange();
+            });
+            initResourceTypeFilter();
+            initLeaveFilter();
+            $("runBtn").addEventListener("click", runReport);
+            $("exportBtn").addEventListener("click", exportReport);
+            $("prevBtn").addEventListener("click", function () { goToPage(currentPage - 1); });
+            $("nextBtn").addEventListener("click", function () { goToPage(currentPage + 1); });
+        }
+
+        // While a date is entered, Month / Year are blank and locked; clearing both dates brings them back.
+        // Date To is limited to Date From .. Date From + 30 days (31 days in total).
+        function onDateRangeChange() {
+            var from = parseInputDate($("dateFrom").value);
+            var to = parseInputDate($("dateTo").value);
+            var usingDates = !!($("dateFrom").value || $("dateTo").value);
+            var monthSel = $("month"), yearSel = $("year");
+
+            if (usingDates) {
+                monthSel.value = "";
+                yearSel.value = "";
+            } else if (monthSel.disabled) {
+                var now = new Date();
+                monthSel.value = String(now.getMonth() + 1);
+                yearSel.value = String(now.getFullYear());
+            }
+            monthSel.disabled = usingDates;
+            yearSel.disabled = usingDates;
+
+            $("dateTo").min = from ? dateKey(from) : "";
+            $("dateTo").max = from ? dateKey(addDays(from, MAX_RANGE_DAYS - 1)) : "";
+            $("dateFrom").max = to ? dateKey(to) : "";
+            $("dateFrom").min = to ? dateKey(addDays(to, -(MAX_RANGE_DAYS - 1))) : "";
+
+            var error = validateRange(from, to, usingDates);
+            setStatus(error || "", !!error);
+        }
+
+        // Error text for the date range, or null when it is fine
+        function validateRange(from, to, usingDates) {
+            if (!usingDates) return null;
+            if (!from || !to) return "Enter both Date From and Date To (or clear the dates to use Month / Year).";
+            if (to < from) return "Date To must be on or after Date From.";
+            var days = Math.round((to - from) / DAY_MS) + 1;
+            if (days > MAX_RANGE_DAYS) return "The date range can be at most " + MAX_RANGE_DAYS + " days (selected: " + days + " days).";
+            return null;
+        }
+
+        // Selected period: the date range when entered, otherwise the Month / Year
+        function getSelectedPeriod() {
+            var fromValue = $("dateFrom").value, toValue = $("dateTo").value;
+            if (fromValue || toValue) {
+                var from = parseInputDate(fromValue), to = parseInputDate(toValue);
+                var error = validateRange(from, to, true);
+                if (error) throw new Error(error);
+                return {
+                    start: from,
+                    end: to,
+                    title: formatDate(from) + " to " + formatDate(to),
+                    sheetName: dateKey(from) + " to " + dateKey(to),
+                    fileTag: dateKey(from) + "_to_" + dateKey(to)
+                };
+            }
+
+            var year = parseInt($("year").value, 10);
+            var month = parseInt($("month").value, 10);
+            var monthShort = MONTHS[month - 1].substring(0, 3);
+            return {
+                start: new Date(year, month - 1, 1),
+                end: new Date(year, month, 0),
+                title: MONTHS[month - 1] + " " + year,
+                sheetName: monthShort + " " + year,
+                fileTag: monthShort + "_" + year
+            };
+        }
+
+        // ── Type and Leave Type filters ───────────────────────────────────────
+        // Checkbox dropdown. items: [{ key, label, fill? }]; nothing ticked = "All".
+        var openMulti = null;
+        document.addEventListener("click", function () { if (openMulti) { openMulti.classList.remove("open"); openMulti = null; } });
+
+        function MultiSelect(rootId, pluralNoun) {
+            var self = this;
+            this.root = $(rootId);
+            this.btn = this.root.querySelector(".multi-btn");
+            this.panel = this.root.querySelector(".multi-panel");
+            this.pluralNoun = pluralNoun;
+            this.items = [];
+
+            this.btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                var willOpen = !self.root.classList.contains("open");
+                if (openMulti && openMulti !== self.root) openMulti.classList.remove("open");
+                self.root.classList.toggle("open", willOpen);
+                openMulti = willOpen ? self.root : null;
+            });
+            this.panel.addEventListener("click", function (e) {
+                e.stopPropagation();
+                if (e.target.classList.contains("multi-clear")) {
+                    self.panel.querySelectorAll("input[type=checkbox]").forEach(function (cb) { cb.checked = false; });
+                    self.updateButton();
+                }
+            });
+            this.panel.addEventListener("change", function () { self.updateButton(); });
+        }
+
+        // Replace the options, keeping ticks on options that still exist
+        MultiSelect.prototype.setItems = function (items) {
+            var checked = {};
+            this.getSelected().forEach(function (it) { checked[it.key] = true; });
+            this.items = items;
+            this.panel.innerHTML = items.map(function (it, i) {
+                return "<label><input type='checkbox' value='" + i + "'" + (checked[it.key] ? " checked" : "") + " />" +
+                    (it.fill ? "<i style='background:" + it.fill + "'></i>" : "") + escapeHtml(it.label) + "</label>";
+            }).join("") +
+                "<div class='multi-actions'><button type='button' class='link multi-clear'>Clear selection</button></div>";
+            this.updateButton();
+        };
+
+        MultiSelect.prototype.getSelected = function () {
+            var items = this.items, list = [];
+            this.panel.querySelectorAll("input[type=checkbox]:checked").forEach(function (cb) { list.push(items[+cb.value]); });
+            return list;
+        };
+
+        MultiSelect.prototype.updateButton = function () {
+            var selected = this.getSelected();
+            this.btn.textContent = selected.length === 0 ? "All"
+                : selected.length === 1 ? selected[0].label
+                    : selected.length + " " + this.pluralNoun;
+            this.btn.title = selected.map(function (s) { return s.label; }).join(", ");
+        };
+
+        var typeFilter, leaveFilter;
+
+        // Label of a new_type value (when the formatted value is not in the response)
+        function typeLabel(value) {
+            if (value == null || value === "") return "";
+            var items = typeFilter ? typeFilter.items : RESOURCE_TYPES.map(function (t) { return { key: t.value, label: t.label }; });
+            for (var i = 0; i < items.length; i++) {
+                if (String(items[i].key) === String(value)) return items[i].label;
+            }
+            return String(value);
+        }
+
+        function fillResourceTypes(types) {
+            typeFilter.setItems(types.map(function (t) { return { key: t.value, label: t.label }; }));
+        }
+
+        // Options of bookableresource.new_type from CRM metadata; the RESOURCE_TYPES list if that fails
+        function initResourceTypeFilter() {
+            typeFilter = new MultiSelect("typeFilter", "types");
+            fillResourceTypes(RESOURCE_TYPES);
+            try {
+                var xrm = getXrm();
+                if (!xrm.Utility || !xrm.Utility.getEntityMetadata) return;
+                xrm.Utility.getEntityMetadata("bookableresource", ["new_type"]).then(function (meta) {
+                    var attr = meta && meta.Attributes && meta.Attributes.get("new_type");
+                    var options = attr && attr.OptionSet;
+                    if (!options) return;
+                    var types = Object.keys(options).map(function (k) {
+                        var o = options[k];
+                        return { value: o.value, label: o.text };
+                    }).filter(function (t) { return t.value != null && t.label; });
+                    if (types.length) fillResourceTypes(types);
+                }, function (err) { console.warn("new_type options could not be read:", err); });
+            } catch (e) { /* no Xrm yet — keep the fallback list */ }
+        }
+
+        function initLeaveFilter() {
+            leaveFilter = new MultiSelect("leaveFilter", "leave types");
+            leaveFilter.setItems(LEAVE_FILTER_OPTIONS.map(function (it, i) {
+                return { key: i, label: it.label, fill: it.fill, style: it };
+            }));
+        }
+
+        function selectedLeaveFilters() {
+            return leaveFilter.getSelected().map(function (it) { return it.style; });
+        }
+
+        function selectedTypes() {
+            return typeFilter.getSelected();
+        }
+
+        // Employees that have at least one day of a selected leave type (as coloured in the grid)
+        function filterRowsByLeave(rep, rows, selected) {
+            if (!selected.length) return rows;
+            return rows.filter(function (row) {
+                for (var i = 0; i < rep.dates.length; i++) {
+                    if (selected.indexOf(cellInfo(rep, row, i).style) >= 0) return true;
+                }
+                return false;
+            });
+        }
+
+        function legendItems() {
+            // Same order as the Excel legend, then Working / Absent / Other
+            return [LEAVE.approved, LEAVE.bereavement, LEAVE.businessTrip, LEAVE.sickWithCert, LEAVE.sickWithoutCert,
+                LEAVE.lwp, STATUS.holiday, STATUS.weekend, LEAVE.paternity, LEAVE.compOff,
+                STATUS.present, STATUS.absent, LEAVE_DEFAULT];
+        }
+
+        function renderLegend() {
+            $("legend").innerHTML = legendItems().map(function (it) {
+                return "<span><i style=\"background:" + it.fill + "\"></i>" + escapeHtml(it.label) + "</span>";
+            }).join("");
+        }
+
+        // ── Data ──────────────────────────────────────────────────────────────
+        // typeValues: bookableresource.new_type option values; empty = all types
+        function buildAttendanceFetch(firstDay, lastDay, page, typeValues) {
+            var typeFilterXml = "";
+            if (typeValues && typeValues.length) {
+                typeFilterXml = "<filter><condition attribute='new_type' operator='in'>" +
+                    typeValues.map(function (v) { return "<value>" + parseInt(v, 10) + "</value>"; }).join("") +
+                    "</condition></filter>";
+            }
+            return "<fetch count='" + FETCH_PAGE_SIZE + "' page='" + page + "'>" +
+                "<entity name='new_biometric'>" +
+                "<attribute name='new_biometricid' />" +
+                "<attribute name='new_date' />" +
+                "<attribute name='bcc_intime' />" +
+                "<attribute name='bcc_outtime' />" +
+                "<attribute name='new_employee_id' />" +
+                "<attribute name='new_leaverequestid' />" +
+                "<order attribute='new_biometricid' />" +
+                "<filter type='and'>" +
+                "<condition attribute='new_date' operator='on-or-after' value='" + firstDay + "' />" +
+                "<condition attribute='new_date' operator='on-or-before' value='" + lastDay + "' />" +
+                "<condition attribute='new_employee_id' operator='not-null' />" +
+                "</filter>" +
+                "<link-entity name='bookableresource' from='bookableresourceid' to='new_employee_id' link-type='inner' alias='br'>" +
+                "<attribute name='name' />" +
+                "<attribute name='bcc_userid' />" +
+                "<attribute name='new_type' />" +
+                typeFilterXml +
+                "</link-entity>" +
+                "<link-entity name='bcc_leaverequest' from='bcc_leaverequestid' to='new_leaverequestid' link-type='outer' alias='lr'>" +
+                "<link-entity name='bcc_leavetype' from='bcc_leavetypeid' to='bcc_leavetypeid' link-type='outer' alias='lt'>" +
+                "<attribute name='bcc_name' />" +
+                "</link-entity>" +
+                "</link-entity>" +
+                "</entity>" +
+                "</fetch>";
+        }
+
+        async function fetchAllAttendance(xrm, firstDay, lastDay, typeValues) {
+            var all = [];
+            for (var page = 1; ; page++) {
+                var fetch = buildAttendanceFetch(firstDay, lastDay, page, typeValues);
+                var result = await xrm.WebApi.retrieveMultipleRecords("new_biometric", "?fetchXml=" + encodeURIComponent(fetch));
+                all = all.concat(result.entities);
+                setStatus("Loading attendance… " + all.length + " records");
+                if (result.entities.length < FETCH_PAGE_SIZE) break;
+            }
+            return all;
+        }
+
+        // Set of "YYYY-MM-DD" keys between firstDay and lastDay that are public holidays
+        async function fetchHolidayDays(xrm, firstDay, lastDay) {
+            var days = {};
+            try {
+                var result = await xrm.WebApi.retrieveMultipleRecords("bcc_holiday",
+                    "?$select=bcc_holidaydate,bcc_holidayenddate&$filter=statecode eq 0 and bcc_holidaydate le " +
+                    lastDay + "T23:59:59Z");
+                result.entities.forEach(function (h) {
+                    var s = toDateParts(h.bcc_holidaydate);
+                    if (!s) return;
+                    var e = toDateParts(h.bcc_holidayenddate) || s;
+                    var start = new Date(s.y, s.m - 1, s.d);
+                    var end = new Date(e.y, e.m - 1, e.d);
+                    // Same rule as CreateTimeEntry.html (end date exclusive), but a one-day holiday still counts
+                    if (end <= start) end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+                    for (var d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
+                        var key = dateKey(d);
+                        if (key >= firstDay && key <= lastDay) days[key] = true;
+                    }
+                });
+            } catch (err) {
+                console.error("Holidays could not be loaded:", err);
+            }
+            return days;
+        }
+
+        function buildRows(records, firstDay, lastDay) {
+            var byEmployee = {};
+            records.forEach(function (r) {
+                var empId = r._new_employee_id_value;
+                if (!empId) return;
+                var parts = toDateParts(r.new_date);
+                if (!parts) return;
+                var key = parts.y + "-" + pad(parts.m) + "-" + pad(parts.d);
+                if (key < firstDay || key > lastDay) return;
+
+                var emp = byEmployee[empId];
+                if (!emp) {
+                    emp = byEmployee[empId] = {
+                        empNo: r["br.bcc_userid"] || "",
+                        type: r["br.new_type@OData.Community.Display.V1.FormattedValue"] || typeLabel(r["br.new_type"]),
+                        name: r["br.name"] || r["_new_employee_id_value@OData.Community.Display.V1.FormattedValue"] || "",
+                        days: {}
+                    };
+                }
+
+                var day = emp.days[key] || (emp.days[key] = { inTime: "", outTime: "", leaveType: "" });
+                if (r.bcc_intime) day.inTime = day.inTime || r.bcc_intime;
+                if (r.bcc_outtime) day.outTime = r.bcc_outtime;
+                if (r["lt.bcc_name"]) day.leaveType = r["lt.bcc_name"];
+                else if (r._new_leaverequestid_value && !day.leaveType) day.leaveType = "Leave";
+            });
+
+            var rows = Object.keys(byEmployee).map(function (k) { return byEmployee[k]; });
+            rows.sort(function (a, b) { return naturalCompare(a.empNo, b.empNo) || naturalCompare(a.name, b.name); });
+            rows.forEach(function (row, i) { row.sr = i + 1; });
+            return rows;
+        }
+
+        // Status of one cell: weekend > leave > holiday > present > future > absent
+        // i = index into rep.dates
+        function cellInfo(rep, row, i) {
+            var date = rep.dates[i];
+            var key = dateKey(date);
+            var dow = date.getDay();
+            var att = row.days[key];
+            var dateLabel = pad(date.getDate()) + "/" + pad(date.getMonth() + 1) + "/" + date.getFullYear();
+            var times = att && (att.inTime || att.outTime) ? " | In: " + (att.inTime || "-") + "  Out: " + (att.outTime || "-") : "";
+
+            var style, label;
+            if (dow === 0 || dow === 6) {
+                style = STATUS.weekend; label = "Weekend";
+            } else if (att && att.leaveType) {
+                style = leaveStyle(att.leaveType); label = att.leaveType;
+            } else if (rep.holidays[key]) {
+                style = STATUS.holiday; label = "Public Holiday";
+            } else if (att && (att.inTime || att.outTime)) {
+                style = STATUS.present; label = "Working";
+            } else if (date > rep.today) {
+                style = STATUS.future; label = "";
+            } else {
+                style = STATUS.absent; label = "Absent";
+            }
+
+            return { style: style, fill: style.fill, text: style.text, title: dateLabel + (label ? " — " + label : "") + times };
+        }
+
+        async function runReport() {
+            var period;
+            try {
+                period = getSelectedPeriod();
+            } catch (err) {
+                setStatus(err.message, true);
+                return;
+            }
+            var firstDay = dateKey(period.start);
+            var lastDay = dateKey(period.end);
+            var dates = [];
+            for (var d = period.start; d <= period.end; d = addDays(d, 1)) dates.push(d);
+
+            var types = selectedTypes();
+            var typeValues = types.map(function (t) { return t.key; });
+            var leaveFilters = selectedLeaveFilters();
+            var filterParts = [];
+            if (types.length) filterParts.push("Type: " + types.map(function (t) { return t.label; }).join(", "));
+            if (leaveFilters.length) filterParts.push("Leave: " + leaveFilters.map(function (s) { return s.label; }).join(", "));
+            var filterText = filterParts.join(" | ");
+
+            $("runBtn").disabled = true;
+            $("exportBtn").disabled = true;
+            setStatus("Loading attendance…");
+            $("grid").className = "empty";
+            $("grid").textContent = "Loading…";
+
+            try {
+                var xrm = getXrm();
+                var results = await Promise.all([
+                    fetchAllAttendance(xrm, firstDay, lastDay, typeValues),
+                    fetchHolidayDays(xrm, firstDay, lastDay)
+                ]);
+
+                var now = new Date();
+                report = {
+                    dates: dates,
+                    title: period.title,
+                    filterText: filterText,
+                    sheetName: period.sheetName,
+                    fileTag: period.fileTag,
+                    holidays: results[1],
+                    today: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+                    rows: []
+                };
+                var allRows = buildRows(results[0], firstDay, lastDay);
+                report.rows = filterRowsByLeave(report, allRows, leaveFilters);
+                report.rows.forEach(function (row, i) { row.sr = i + 1; });
+
+                setStatus(report.rows.length + (report.rows.length === 1 ? " employee" : " employees") +
+                    (leaveFilters.length ? " (of " + allRows.length + ")" : "") + ", " +
+                    results[0].length + " attendance records — " + report.title + (filterText ? " — " + filterText : ""));
+                $("exportBtn").disabled = report.rows.length === 0;
+                goToPage(1);
+            } catch (err) {
+                console.error(err);
+                report = null;
+                setStatus("Could not load the report: " + (err && err.message ? err.message : err), true);
+                $("grid").className = "empty";
+                $("grid").textContent = "No data.";
+                updatePager(0);
+            } finally {
+                $("runBtn").disabled = false;
+            }
+        }
+
+        // ── Rendering ─────────────────────────────────────────────────────────
+        function totalPages() {
+            return report && report.rows.length ? Math.ceil(report.rows.length / PAGE_SIZE) : 0;
+        }
+
+        function updatePager(pages) {
+            $("pageInfo").textContent = "Page " + (pages ? currentPage : 0) + " of " + pages;
+            $("prevBtn").disabled = !pages || currentPage <= 1;
+            $("nextBtn").disabled = !pages || currentPage >= pages;
+        }
+
+        function goToPage(page) {
+            var pages = totalPages();
+            currentPage = Math.max(1, Math.min(page, pages || 1));
+            updatePager(pages);
+            renderGrid();
+        }
+
+        function renderGrid() {
+            var grid = $("grid");
+            if (!report || report.rows.length === 0) {
+                grid.className = "empty";
+                grid.textContent = report ? "No attendance records found for " + report.title + "." : "";
+                return;
+            }
+
+            var html = [];
+            html.push("<table><thead><tr>");
+            html.push("<th class='sticky c-sr'>Sr.</th><th class='sticky c-emp'>Emp No.</th><th class='sticky c-name'>Employee Name</th>" +
+                "<th class='sticky c-type'>Type</th>");
+            report.dates.forEach(function (date) {
+                var dow = date.getDay();
+                html.push("<th class='" + (dow === 0 || dow === 6 ? "weekend" : "") + "' title='" + formatDate(date) + "'>" +
+                    date.getDate() + "<small>" + WEEKDAY_LETTERS[dow] + "</small></th>");
+            });
+            html.push("</tr></thead><tbody>");
+
+            var start = (currentPage - 1) * PAGE_SIZE;
+            var pageRows = report.rows.slice(start, start + PAGE_SIZE);
+            pageRows.forEach(function (row) {
+                html.push("<tr>");
+                html.push("<td class='sticky c-sr'>" + row.sr + "</td>");
+                html.push("<td class='sticky c-emp'>" + escapeHtml(row.empNo) + "</td>");
+                html.push("<td class='sticky c-name' title='" + escapeHtml(row.name) + "'>" + escapeHtml(row.name) + "</td>");
+                html.push("<td class='sticky c-type'>" + escapeHtml(row.type) + "</td>");
+                for (var i = 0; i < report.dates.length; i++) {
+                    var c = cellInfo(report, row, i);
+                    html.push("<td class='day' style='background:" + c.fill + ";color:" + c.text + "' title='" +
+                        escapeHtml(c.title) + "'>" + report.dates[i].getDate() + "</td>");
+                }
+                html.push("</tr>");
+            });
+            html.push("</tbody></table>");
+
+            grid.className = "";
+            grid.innerHTML = html.join("");
+            grid.parentNode.scrollTop = 0;
+        }
+
+        // ── Export (all rows) ─────────────────────────────────────────────────
+        var loadedScripts = {};
+        function loadScript(url) {
+            if (loadedScripts[url]) return loadedScripts[url];
+            loadedScripts[url] = new Promise(function (resolve, reject) {
+                var s = document.createElement("script");
+                s.src = url;
+                s.onload = resolve;
+                s.onerror = function () {
+                    delete loadedScripts[url];
+                    reject(new Error("Could not load " + url));
+                };
+                document.head.appendChild(s);
+            });
+            return loadedScripts[url];
+        }
+
+        async function loadLibs(list) {
+            for (var i = 0; i < list.length; i++) await loadScript(list[i]);
+        }
+
+        function fileBaseName() {
+            return "Attendance_" + report.fileTag;
+        }
+
+        function downloadBlob(blob, fileName) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+        }
+
+        async function exportReport() {
+            if (!report || report.rows.length === 0) return;
+            var type = $("exportType").value;
+            $("exportBtn").disabled = true;
+            setStatus("Preparing " + (type === "pdf" ? "PDF" : "Excel") + " export of " + report.rows.length + " employees…");
+            try {
+                if (type === "pdf") {
+                    await loadLibs(LIBS.pdf);
+                    exportPdf();
+                } else {
+                    await loadLibs(LIBS.excel);
+                    await exportExcel();
+                }
+                setStatus("Exported " + report.rows.length + " employees — " + report.title +
+                    (report.filterText ? " — " + report.filterText : ""));
+            } catch (err) {
+                console.error(err);
+                setStatus("Export failed: " + (err && err.message ? err.message : err), true);
+            } finally {
+                $("exportBtn").disabled = false;
+            }
+        }
+
+        function argb(hex) { return "FF" + hex.replace("#", "").toUpperCase(); }
+
+        function hexToRgb(hex) {
+            var h = hex.replace("#", "");
+            return [parseInt(h.substring(0, 2), 16), parseInt(h.substring(2, 4), 16), parseInt(h.substring(4, 6), 16)];
+        }
+
+        async function exportExcel() {
+            var wb = new ExcelJS.Workbook();
+            var ws = wb.addWorksheet(report.sheetName);
+            var dayCount = report.dates.length;
+            var thin = { style: "thin", color: { argb: "FFBFBFBF" } };
+            var border = { top: thin, left: thin, bottom: thin, right: thin };
+
+            var FIXED = 4;   // Sr., Emp No., Employee Name, Type — day columns start after these
+            ws.getColumn(1).width = 6;
+            ws.getColumn(2).width = 12;
+            ws.getColumn(3).width = 32;
+            ws.getColumn(4).width = 10;
+            for (var c = FIXED + 1; c <= FIXED + dayCount; c++) ws.getColumn(c).width = 4.5;
+
+            // Title (+ filters)
+            ws.getCell(1, 1).value = "Attendance — " + report.title;
+            ws.getCell(1, 1).font = { bold: true, size: 14, color: { argb: "FF1F4E79" } };
+            if (report.filterText) {
+                ws.getCell(2, 1).value = report.filterText;
+                ws.getCell(2, 1).font = { italic: true, color: { argb: "FF605E5C" } };
+            }
+
+            // Legend (two columns of colour + label)
+            var legend = legendItems();
+            var legendRow = 3;
+            legend.forEach(function (it, i) {
+                var r = legendRow + Math.floor(i / 2);
+                var col = (i % 2 === 0) ? 2 : 12;
+                var swatch = ws.getCell(r, col);
+                swatch.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(it.fill) } };
+                swatch.border = border;
+                ws.getCell(r, col + 1).value = it.label;
+            });
+
+            // Header
+            var headerRow = legendRow + Math.ceil(legend.length / 2) + 1;
+            var header = ws.getRow(headerRow);
+            header.getCell(1).value = "Sr.";
+            header.getCell(2).value = "Emp No.";
+            header.getCell(3).value = "Employee Name";
+            header.getCell(4).value = "Type";
+            var weekdayRow = ws.getRow(headerRow + 1);
+            for (var d = 1; d <= dayCount; d++) {
+                var dow = report.dates[d - 1].getDay();
+                header.getCell(FIXED + d).value = report.dates[d - 1].getDate();
+                weekdayRow.getCell(FIXED + d).value = WEEKDAY_LETTERS[dow];
+                var isWeekend = dow === 0 || dow === 6;
+                [header.getCell(FIXED + d), weekdayRow.getCell(FIXED + d)].forEach(function (cell) {
+                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: isWeekend ? "FF00B0F0" : "FF1F4E79" } };
+                    cell.font = { bold: true, color: { argb: isWeekend ? "FF000000" : "FFFFFFFF" } };
+                });
+            }
+            for (var hc = 1; hc <= FIXED; hc++) {
+                ws.mergeCells(headerRow, hc, headerRow + 1, hc);
+                var cell = header.getCell(hc);
+                cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E79" } };
+                cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+                cell.alignment = { vertical: "middle" };
+            }
+            [header, weekdayRow].forEach(function (r) {
+                r.eachCell({ includeEmpty: true }, function (cell) {
+                    cell.border = border;
+                    if (!cell.alignment) cell.alignment = { horizontal: "center", vertical: "middle" };
+                });
+            });
+
+            // Rows
+            var r = headerRow + 2;
+            report.rows.forEach(function (row) {
+                var xRow = ws.getRow(r++);
+                xRow.getCell(1).value = row.sr;
+                xRow.getCell(2).value = row.empNo;
+                xRow.getCell(3).value = row.name;
+                xRow.getCell(4).value = row.type;
+                for (var c = 1; c <= FIXED; c++) xRow.getCell(c).border = border;
+                for (var d = 1; d <= dayCount; d++) {
+                    var info = cellInfo(report, row, d - 1);
+                    var cell = xRow.getCell(FIXED + d);
+                    cell.value = report.dates[d - 1].getDate();
+                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(info.fill) } };
+                    cell.font = { size: 9, color: { argb: argb(info.text) } };
+                    cell.alignment = { horizontal: "center" };
+                    cell.border = border;
+                }
+            });
+
+            ws.views = [{ state: "frozen", xSplit: FIXED, ySplit: headerRow + 1 }];
+
+            var buffer = await wb.xlsx.writeBuffer();
+            downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+                fileBaseName() + ".xlsx");
+        }
+
+        function exportPdf() {
+            var jsPDF = window.jspdf.jsPDF;
+            var doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a3" });
+            var dayCount = report.dates.length;
+            var title = "Attendance — " + report.title + (report.filterText ? "   (" + report.filterText + ")" : "");
+            var FIXED = 4;   // Sr., Emp No., Employee Name, Type
+
+            var head = [["Sr.", "Emp No.", "Employee Name", "Type"]];
+            var weekendCols = {};
+            report.dates.forEach(function (date, i) {
+                var dow = date.getDay();
+                head[0].push(date.getDate() + "\n" + WEEKDAY_LETTERS[dow]);
+                if (dow === 0 || dow === 6) weekendCols[FIXED + i] = true;
+            });
+
+            var styles = [];
+            var body = report.rows.map(function (row) {
+                var line = [row.sr, row.empNo, row.name, row.type];
+                var rowStyles = [];
+                for (var i = 0; i < dayCount; i++) {
+                    line.push(report.dates[i].getDate());
+                    rowStyles.push(cellInfo(report, row, i));
+                }
+                styles.push(rowStyles);
+                return line;
+            });
+
+            // Title + colour legend at the top of every page
+            var legend = legendItems();
+            var LEGEND_PER_ROW = 7, LEGEND_COL_WIDTH = 165, LEGEND_ROW_HEIGHT = 15, LEGEND_TOP = 44;
+            var tableTop = LEGEND_TOP + Math.ceil(legend.length / LEGEND_PER_ROW) * LEGEND_ROW_HEIGHT + 8;
+
+            function drawPageHeader() {
+                doc.setTextColor(31, 78, 121);
+                doc.setFontSize(14);
+                doc.text(title, 20, 28);
+                doc.setTextColor(0, 0, 0);
+                doc.setFontSize(8);
+                doc.setDrawColor(150, 150, 150);
+                legend.forEach(function (it, i) {
+                    var x = 20 + (i % LEGEND_PER_ROW) * LEGEND_COL_WIDTH;
+                    var y = LEGEND_TOP + Math.floor(i / LEGEND_PER_ROW) * LEGEND_ROW_HEIGHT;
+                    var rgb = hexToRgb(it.fill);
+                    doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+                    doc.rect(x, y - 8, 16, 10, "FD");
+                    doc.text(it.label, x + 21, y);
+                });
+            }
+
+            doc.autoTable({
+                head: head,
+                body: body,
+                theme: "grid",
+                margin: { top: tableTop, left: 20, right: 20 },
+                styles: { fontSize: 6.5, cellPadding: 2, halign: "center", valign: "middle", lineColor: [191, 191, 191], lineWidth: 0.5 },
+                headStyles: { fillColor: [31, 78, 121], textColor: 255, fontStyle: "bold" },
+                columnStyles: {
+                    0: { cellWidth: 24 },
+                    1: { cellWidth: 52, halign: "left" },
+                    2: { cellWidth: 120, halign: "left" },
+                    3: { cellWidth: 38, halign: "left" }
+                },
+                didParseCell: function (data) {
+                    var col = data.column.index;
+                    if (data.section === "head" && weekendCols[col]) {
+                        data.cell.styles.fillColor = [0, 176, 240];
+                        data.cell.styles.textColor = 0;
+                    }
+                    if (data.section === "body" && col >= FIXED) {
+                        var info = styles[data.row.index][col - FIXED];
+                        data.cell.styles.fillColor = hexToRgb(info.fill);
+                        data.cell.styles.textColor = hexToRgb(info.text);
+                    }
+                },
+                didDrawPage: function () {
+                    drawPageHeader();
+                    var pageSize = doc.internal.pageSize;
+                    doc.setFontSize(8);
+                    doc.setTextColor(0, 0, 0);
+                    doc.text("Page " + doc.internal.getNumberOfPages(), pageSize.getWidth() - 60, pageSize.getHeight() - 12);
+                }
+            });
+
+            doc.save(fileBaseName() + ".pdf");
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

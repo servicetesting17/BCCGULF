@@ -302,7 +302,8 @@ namespace BCCGULF.Constants
         public enum Type_OptionSet
         {
             Staff = 100000001,
-            Worker = 100000000
+            Worker = 100000000,
+            ManPowerSupply = 100000002
         }
         public enum WeeklyRest_OptionSet
         {

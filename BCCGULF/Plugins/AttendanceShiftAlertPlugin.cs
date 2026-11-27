@@ -15,10 +15,12 @@ namespace BCCGULF.Plugins
     ///   Mode    : Asynchronous
     ///
     /// Sends an email alert to the BookableResource's linked Contact when:
-    ///   - Check-in  (bcc_intime)  is more than 30 minutes AFTER  shift start (bcc_shifttimefrom)
-    ///   - Check-out (bcc_outtime) is more than 30 minutes BEFORE shift end   (bcc_shifttimeto)
+    ///   - Check-in  (bcc_intime)  is more than 15 minutes AFTER  shift start (bcc_shifttimefrom)
+    /// Sets the Early Checkout flag (no email) when:
+    ///   - Check-out (bcc_outtime) is more than 15 minutes BEFORE shift end   (bcc_shifttimeto)
     ///
     /// Only evaluates the field(s) present in the target entity (i.e. what changed this operation).
+    /// When the attendance date is a Saturday / Sunday no alert is sent and the Late / Early Checkout flags are No.
     /// </summary>
     public class AttendanceShiftAlertPlugin : IPlugin
     {
@@ -26,6 +28,10 @@ namespace BCCGULF.Plugins
 
         // Shift lookup on bookableresource — not yet in BookableResource.cs constants; update if field name differs
         private const string ResourceShiftField = "new_shift";
+
+        // Yes/No columns on email marking which check an alert is for
+        private const string EmailLateCheckInField   = "bcc_latecheckin";
+        private const string EmailEarlyCheckOutField = "bcc_earlycheckout";
 
         public void Execute(IServiceProvider serviceProvider)
         {
@@ -126,10 +132,15 @@ namespace BCCGULF.Plugins
 
                 tracingService.Trace("Contact email: {0}", contactEmail);
 
-                // Attendance date for email subject
+                // Attendance date for email subject. No alerts / flags for Saturday / Sunday.
                 string attendanceDateStr = "-";
+                bool   onWeekend         = false;
                 if (attendance.Contains(Attendence.Date) && attendance[Attendence.Date] is DateTime attendanceDate)
+                {
                     attendanceDateStr = attendanceDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+                    onWeekend         = IsWeekend(attendanceDate);
+                    tracingService.Trace("Attendance day: {0} ({1})", attendanceDateStr, attendanceDate.DayOfWeek);
+                }
 
                 string inTimeStr  = attendance.GetAttributeValue<string>(Attendence.InTime);
                 string outTimeStr = attendance.GetAttributeValue<string>(Attendence.OutTime);
@@ -152,7 +163,9 @@ namespace BCCGULF.Plugins
                         tracingService.Trace("Check-in: {0} | Shift start: {1}", actualCheckIn, shiftStart);
                         isLateFlag = actualCheckIn > shiftStart.Add(TimeSpan.FromMinutes(ThresholdMinutes));
 
-                        if (inTimeChanged && isLateFlag)
+                        if (inTimeChanged && isLateFlag && onWeekend)
+                            tracingService.Trace("Late check-in on a weekend — no alert sent.");
+                        else if (inTimeChanged && isLateFlag)
                         {
                             tracingService.Trace("Late check-in detected — sending alert.");
                             SendAlertEmail(
@@ -186,30 +199,19 @@ namespace BCCGULF.Plugins
                         tracingService.Trace("Check-out: {0} | Shift end: {1}", actualCheckOut, shiftEnd);
                         isEarlyCheckoutFlag = actualCheckOut < shiftEnd.Subtract(TimeSpan.FromMinutes(ThresholdMinutes));
 
-                        if (outTimeChanged && isEarlyCheckoutFlag)
-                        {
-                            tracingService.Trace("Early check-out detected — sending alert.");
-                            SendAlertEmail(
-                                service, tracingService, context.UserId,
-                                contactRef, contactEmail, employeeName, attendanceDateStr,
-                                isLateCheckIn:       false,
-                                actualTime:          actualCheckOut,
-                                shiftTime:           shiftEnd,
-                                bookableResourceRef: employeeRef,
-                                attendanceRef:       new EntityReference(Attendence.EntityName, target.Id),
-                                managerRef:          managerRef,
-                                employeeId:          employeeId,
-                                designationName:     designationName
-                            );
-                        }
-                        else if (outTimeChanged)
-                            tracingService.Trace("Check-out within threshold — no alert needed.");
+                        // Early check-out only sets the flag — no email
+                        if (outTimeChanged)
+                            tracingService.Trace(isEarlyCheckoutFlag
+                                ? "Early check-out detected — flag only, no email."
+                                : "Check-out within threshold.");
                     }
                     else
                         tracingService.Trace("Could not parse OutTime '{0}' — skipping check-out check.", outTimeStr);
                 }
 
-                UpdateAttendanceComplianceFlags(service, tracingService, attendance, isLateFlag, isEarlyCheckoutFlag);
+                // Weekend days are not flagged either (set to No)
+                UpdateAttendanceComplianceFlags(service, tracingService, attendance,
+                    isLateFlag && !onWeekend, isEarlyCheckoutFlag && !onWeekend);
 
                 tracingService.Trace("AttendanceShiftAlertPlugin completed.");
             }
@@ -281,13 +283,17 @@ namespace BCCGULF.Plugins
             string employeeId, string designationName)
         {
             string subject = isLateCheckIn
-                ? string.Format("🚫 [No Reply] Late Check-In Alert — {0} — {1}", employeeName, attendanceDate)
-                : string.Format("🚫 [No Reply] Early Check-Out Alert — {0} — {1}", employeeName, attendanceDate);
+                ? string.Format("MUST RESPOND LATE REASON - Attendance Regularization — {0} — {1}", employeeName, attendanceDate)
+                : string.Format("Early Check-Out Alert — {0} — {1}", employeeName, attendanceDate);
 
             var email = new Entity("email");
             email["subject"]           = subject;
             email["description"]       = BuildEmailBody(employeeName, attendanceDate, isLateCheckIn, actualTime, shiftTime, employeeId, designationName);
             email["regardingobjectid"] = attendanceRef;
+
+            // Mark which check the email is for
+            email[EmailLateCheckInField]     = isLateCheckIn;
+            email[EmailEarlyCheckOutField]   = !isLateCheckIn;
 
             var fromParty = new Entity("activityparty");
             fromParty["partyid"] = new EntityReference("systemuser", senderId);
@@ -346,6 +352,9 @@ namespace BCCGULF.Plugins
 
             sb.AppendFormat("<p>Dear <strong>{0}</strong>,</p>", Encode(employeeName));
 
+            if (isLateCheckIn)
+                sb.Append("<p style=\"color:#a4262c;font-weight:600;\">Response required to regularize attendance within 3 days to avoid penalties/deduction.</p>");
+
             string detail = isLateCheckIn
                 ? "Your attendance record shows a check-in time that is more than 15 minutes after your scheduled shift start."
                 : "Your attendance record shows a check-out time that is more than 15 minutes before your scheduled shift end.";
@@ -367,7 +376,10 @@ namespace BCCGULF.Plugins
             AppendRow(sb, "Deviation",   Encode(deviationStr),        "#fff4ce");
 
             sb.Append("</tbody></table><br/>");
-            sb.Append("<p style=\"color:#888;font-size:11px;\">&#x1F6AB; This is an automated notification. Please do not reply to this email.</p>");
+
+            // Late check-in requires a response, so no "do not reply" footer
+            if (!isLateCheckIn)
+                sb.Append("<p style=\"color:#888;font-size:11px;\">&#x1F6AB; This is an automated notification. Please do not reply to this email.</p>");
             sb.Append("</body></html>");
 
             return sb.ToString();
@@ -381,6 +393,11 @@ namespace BCCGULF.Plugins
         }
 
         // ─── Helpers ──────────────────────────────────────────────────────────────
+
+        private static bool IsWeekend(DateTime date)
+        {
+            return date.DayOfWeek == DayOfWeek.Saturday || date.DayOfWeek == DayOfWeek.Sunday;
+        }
 
         private static string FormatTimeSpan(TimeSpan t)
         {

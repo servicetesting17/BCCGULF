@@ -125,6 +125,33 @@ namespace BCCGULF.Common
             return leaveType.GetAttributeValue<string>(LeaveType.PrimaryName) ?? string.Empty;
         }
 
+        /// <summary>
+        /// Leave Request name: ResourceName - LeaveTypeName - StartDate - EndDate - LeaveDays (dates as dd/MM/yyyy).
+        /// Names are retrieved when the lookups don't carry them.
+        /// </summary>
+        public static string BuildLeaveRequestName(IOrganizationService service, EntityReference bookableResourceRef,
+            EntityReference leaveTypeRef, DateTime? startTime, DateTime? endTime, decimal leaveDays)
+        {
+            string resourceName = string.Empty;
+            if (bookableResourceRef != null)
+            {
+                resourceName = bookableResourceRef.Name;
+                if (string.IsNullOrEmpty(resourceName))
+                {
+                    var resource = service.Retrieve(BookableResource.EntityName, bookableResourceRef.Id,
+                        new Microsoft.Xrm.Sdk.Query.ColumnSet(BookableResource.PrimaryName));
+                    resourceName = resource.GetAttributeValue<string>(BookableResource.PrimaryName) ?? string.Empty;
+                }
+            }
+
+            return string.Format("{0} - {1} - {2} - {3} - {4}",
+                resourceName,
+                GetLeaveTypeName(service, leaveTypeRef),
+                startTime.HasValue ? startTime.Value.ToString("dd/MM/yyyy") : string.Empty,
+                endTime.HasValue ? endTime.Value.ToString("dd/MM/yyyy") : string.Empty,
+                leaveDays);
+        }
+
         public static bool IsCompensatoryLeave(string leaveTypeName)
         {
             return !string.IsNullOrEmpty(leaveTypeName)

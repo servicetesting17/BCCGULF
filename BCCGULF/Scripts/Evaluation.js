@@ -28,6 +28,115 @@ var EscalationRating = {
     Average: 755700001
 };
 
+var EvaluationBookableResourceKey = "bcc_bookableresourceid";
+var EvaluationMonthKey = "bcc_month";
+var EvaluationQuarterKey = "bcc_quarter";
+var BookableResourceEntityName = "bookableresource";
+var BookableResourceProjectKey = "_new_project_value";
+
+// Month options are January = 755700000 … December = 755700011, Quarter options Q1 = 755700000 … Q4 = 755700003
+var EvaluationOptionBase = 755700000;
+
+Evaluation.Form = {
+
+    /**
+     * Form OnLoad (register this handler only — it adds the Bookable Resource OnChange itself).
+     * On Create: sets Month and Quarter from the current date, and the Project from a pre-filled Bookable Resource.
+     */
+    onLoad: function (executionContext) {
+        try {
+            var formContext = executionContext.getFormContext();
+
+            var resourceAttr = formContext.getAttribute(EvaluationBookableResourceKey);
+            if (resourceAttr && !Evaluation.Form.__bookableResourceHandlerAdded) {
+                resourceAttr.addOnChange(Evaluation.Form.onBookableResourceChange);
+                Evaluation.Form.__bookableResourceHandlerAdded = true;
+            }
+
+            if (formContext.ui.getFormType() === 1) {
+                Evaluation.Form.setMonthAndQuarter(formContext);
+
+                var projectAttr = formContext.getAttribute(EvaluationProjectKey);
+                if (resourceAttr && resourceAttr.getValue() && projectAttr && !projectAttr.getValue()) {
+                    Evaluation.Form.setProjectFromBookableResource(formContext);
+                }
+            }
+        } catch (error) {
+            console.error("Error in Evaluation.Form.onLoad: " + error.message);
+        }
+    },
+
+    onBookableResourceChange: function (executionContext) {
+        Evaluation.Form.setProjectFromBookableResource(executionContext.getFormContext());
+    },
+
+    /**
+     * Sets Month and Quarter from the current date when they are empty
+     * (Quarter follows an already filled Month).
+     */
+    setMonthAndQuarter: function (formContext) {
+        var monthIndex = new Date().getMonth(); // 0 = January
+
+        var monthAttr = formContext.getAttribute(EvaluationMonthKey);
+        if (monthAttr && monthAttr.getValue() === null) {
+            monthAttr.setValue(EvaluationOptionBase + monthIndex);
+        } else if (monthAttr) {
+            monthIndex = monthAttr.getValue() - EvaluationOptionBase;
+        }
+
+        // Quarter is a multi-select choice (value is an array) — the option is found by its label Q1 … Q4
+        var quarterAttr = formContext.getAttribute(EvaluationQuarterKey);
+        var quarterValue = quarterAttr ? quarterAttr.getValue() : null;
+        if (quarterAttr && (!quarterValue || quarterValue.length === 0)) {
+            var quarterLabel = "Q" + (Math.floor(monthIndex / 3) + 1);
+            var quarterOption = (quarterAttr.getOptions() || []).filter(function (option) {
+                return option.text && option.text.trim().toUpperCase() === quarterLabel;
+            })[0];
+
+            if (quarterOption) {
+                quarterAttr.setValue([quarterOption.value]);
+            } else {
+                console.error("Evaluation.Form.setMonthAndQuarter - Quarter option not found: " + quarterLabel);
+            }
+        }
+    },
+
+    /**
+     * Copies the Bookable Resource's Project to the Evaluation Project lookup (cleared when the resource is cleared
+     * or has no Project).
+     */
+    setProjectFromBookableResource: function (formContext) {
+        var projectAttr = formContext.getAttribute(EvaluationProjectKey);
+        var resourceAttr = formContext.getAttribute(EvaluationBookableResourceKey);
+        if (!projectAttr || !resourceAttr) {
+            return;
+        }
+
+        var resourceValue = resourceAttr.getValue();
+        if (!resourceValue || resourceValue.length === 0) {
+            projectAttr.setValue(null);
+            return;
+        }
+
+        var resourceId = resourceValue[0].id.replace(/[{}]/g, "");
+
+        Xrm.WebApi.retrieveRecord(BookableResourceEntityName, resourceId, "?$select=" + BookableResourceProjectKey).then(
+            function (resource) {
+                var projectId = resource[BookableResourceProjectKey];
+                projectAttr.setValue(projectId ? [{
+                    id: projectId,
+                    name: resource[BookableResourceProjectKey + "@OData.Community.Display.V1.FormattedValue"],
+                    entityType: ProjectEntityName
+                }] : null);
+                projectAttr.fireOnChange();
+            },
+            function (error) {
+                console.error("Error in setProjectFromBookableResource: " + error.message);
+            }
+        );
+    }
+};
+
 Evaluation.Ribbon = {
 
     /* ── Main Grid ─────────────────────────────────────────────────────────── */

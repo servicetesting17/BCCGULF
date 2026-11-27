@@ -403,15 +403,16 @@ LeaveRequest.Form = {
             var isSickLeave = leaveTypeName.toLowerCase().indexOf("sick") !== -1;
             var isStaff = (LeaveRequest.Form.currentResourceTypeValue === LeaveRequest.Form.config.staffResourceTypeValue);
 
-            if (isEmergencyLeave) {
-                var emergencyTotalDays = LeaveRequest.Form.calculateLeaveDaysExcludingNonWorkingDays(
+            // Emergency and Sick Leave count every calendar day (weekends and holidays included)
+            if (isEmergencyLeave || isSickLeave) {
+                var allDays = LeaveRequest.Form.calculateLeaveDaysExcludingNonWorkingDays(
                     startDate,
                     endDate,
                     {},
                     false
                 );
-                daysAttr.setValue(emergencyTotalDays);
-                console.log("Emergency leave days calculated without holidays or weekends: " + emergencyTotalDays);
+                daysAttr.setValue(allDays);
+                console.log((isSickLeave ? "Sick" : "Emergency") + " leave days calculated including weekends and holidays: " + allDays);
                 return;
             }
 
@@ -421,8 +422,7 @@ LeaveRequest.Form = {
                         startDate,
                         endDate,
                         holidayDates,
-                        isStaff,
-                        isStaff && isSickLeave
+                        isStaff
                     );
                     daysAttr.setValue(totalDays);
                     console.log("Number of days calculated: " + totalDays + " (excludeWeekends=" + isStaff + ")");
@@ -439,9 +439,8 @@ LeaveRequest.Form = {
     /**
      * Calculate leave days excluding holidays, and weekends only for Staff resource type.
      * @param {boolean} excludeWeekends - true when the bookable resource type is Staff
-     * @param {boolean} excludeSundayOnly - true for Staff Sick Leave, where Saturday is counted
      */
-    calculateLeaveDaysExcludingNonWorkingDays: function (startDate, endDate, holidayDates, excludeWeekends, excludeSundayOnly) {
+    calculateLeaveDaysExcludingNonWorkingDays: function (startDate, endDate, holidayDates, excludeWeekends) {
         var HALF_DAY_HOUR = 13; // 1 PM
         var totalDays = 0;
         var current = new Date(startDate);
@@ -453,9 +452,7 @@ LeaveRequest.Form = {
         while (current <= endDay) {
             var currentDateKey = LeaveRequest.Form.getDateKey(current);
             var dayOfWeek = current.getDay();
-            var isWeekend = excludeWeekends && (excludeSundayOnly
-                ? dayOfWeek === 0
-                : dayOfWeek === 0 || dayOfWeek === 6);
+            var isWeekend = excludeWeekends && (dayOfWeek === 0 || dayOfWeek === 6);
             var isHoliday = holidayDates[currentDateKey] === true && excludeWeekends;
 
             if (isWeekend || isHoliday) {

@@ -69,6 +69,14 @@ namespace BCCGULF.Constants
         public const string Project = "bcc_projectid";
         /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_leaverequest</summary>
         public const string LeaveRequest = "new_leaverequestid";
+        /// <summary>Type: Memo (Check In Email Reply) — full Description of the reply to the late check-in alert</summary>
+        public const string EmailReply = "bcc_emailreply";
+        /// <summary>Type: String (Check In Reply) — late check-in reply text without HTML, first 400 characters</summary>
+        public const string Reply = "bcc_reply";
+        /// <summary>Type: Memo, rich text (Check Out Email Reply) — full Description of the reply to the early check-out alert</summary>
+        public const string CheckOutEmailReply = "bcc_checkoutemailreply";
+        /// <summary>Type: String (Check Out Reply) — early check-out reply text without HTML, first 400 characters</summary>
+        public const string CheckOutReply = "bcc_checkoutreply";
 
 
         #endregion Attributes

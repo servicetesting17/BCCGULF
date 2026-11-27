@@ -61,6 +61,10 @@ namespace BCCGULF.Plugins
                     leaveDays = Common.Common.CountAttendanceRecords(target.GetAttributeValue<string>(LeaveRequest.Attendance));
                     target[LeaveRequest.LeaveDays] = leaveDays;
                     tracingService.Trace("Compensatory Leave: LeaveDays set from attendance count: {0}", leaveDays);
+
+                    target[LeaveRequest.PrimaryName] = Common.Common.BuildLeaveRequestName(service, bookableResourceRef, leaveTypeRef,
+                        target.GetAttributeValue<DateTime?>(LeaveRequest.StartTime), target.GetAttributeValue<DateTime?>(LeaveRequest.EndTime), leaveDays);
+                    tracingService.Trace("bcc_name set to: {0}", target[LeaveRequest.PrimaryName]);
                     return;
                 }
 
@@ -189,33 +193,8 @@ namespace BCCGULF.Plugins
                 }
 
                 // ── Step 7: Set bcc_name = ResourceName - LeaveTypeName - StartDate - EndDate - LeaveDays ──
-                string resourceName = bookableResourceRef.Name ?? string.Empty;
-                string leaveTypeName = leaveTypeRef.Name ?? string.Empty;
-
-                // If EntityReference.Name is not populated, retrieve the names
-                if (string.IsNullOrEmpty(resourceName))
-                {
-                    var resource = service.Retrieve(BookableResource.EntityName, bookableResourceRef.Id, new ColumnSet(BookableResource.PrimaryName));
-                    resourceName = resource.GetAttributeValue<string>(BookableResource.PrimaryName) ?? string.Empty;
-                    tracingService.Trace("Retrieved Resource Name: {0}", resourceName);
-                }
-
-                if (string.IsNullOrEmpty(leaveTypeName))
-                {
-                    var leaveTypeEntity = service.Retrieve(LeaveType.EntityName, leaveTypeRef.Id, new ColumnSet(LeaveType.PrimaryName));
-                    leaveTypeName = leaveTypeEntity.GetAttributeValue<string>(LeaveType.PrimaryName) ?? string.Empty;
-                    tracingService.Trace("Retrieved Leave Type Name: {0}", leaveTypeName);
-                }
-
-                string startTime = target.Contains(LeaveRequest.StartTime) && target[LeaveRequest.StartTime] != null
-                    ? target.GetAttributeValue<DateTime>(LeaveRequest.StartTime).ToString("dd/MM/yyyy")
-                    : string.Empty;
-
-                string endTime = target.Contains(LeaveRequest.EndTime) && target[LeaveRequest.EndTime] != null
-                    ? target.GetAttributeValue<DateTime>(LeaveRequest.EndTime).ToString("dd/MM/yyyy")
-                    : string.Empty;
-
-                string name = string.Format("{0} - {1} - {2} - {3} - {4}", resourceName, leaveTypeName, startTime, endTime, leaveDays);
+                string name = Common.Common.BuildLeaveRequestName(service, bookableResourceRef, leaveTypeRef,
+                    target.GetAttributeValue<DateTime?>(LeaveRequest.StartTime), target.GetAttributeValue<DateTime?>(LeaveRequest.EndTime), leaveDays);
                 target[LeaveRequest.PrimaryName] = name;
                 // ———— Step 8: Fetch previous HR-approved leave request for this booker ————
                 string previousLeaveFetchXml = string.Format(@"
@@ -331,18 +310,37 @@ namespace BCCGULF.Plugins
             if (daysSinceJoining >= ProbationDays)
                 return;
 
-            string leaveTypeName = Common.Common.GetLeaveTypeName(service, leaveTypeRef);
+            string leaveTypeName = Common.Common.GetLeaveTypeName(service, leaveTypeRef) ?? string.Empty;
 
+            // Ignore case, spaces and punctuation, and allow suffixes such as "- STAFF":
+            // "UNPAID SICK LEAVE- STAFF" matches "Unpaid Sick Leave", "Emergency Leave - worker" matches "Emergency Leave- Worker"
+            string normalizedName = NormalizeLeaveTypeName(leaveTypeName);
             foreach (string allowed in ProbationAllowedLeaveTypes)
             {
-                if (string.Equals(leaveTypeName.Trim(), allowed, StringComparison.OrdinalIgnoreCase))
+                if (normalizedName.StartsWith(NormalizeLeaveTypeName(allowed), StringComparison.Ordinal))
+                {
+                    tracingService.Trace("Leave type '{0}' is allowed within {1} days of joining (matches '{2}').",
+                        leaveTypeName, ProbationDays, allowed);
                     return;
+                }
             }
 
             tracingService.Trace("Leave type '{0}' is not allowed within {1} days of joining.", leaveTypeName, ProbationDays);
             throw new InvalidPluginExecutionException(string.Format(
                 "Within the first {0} days of joining (joined {1:dd/MM/yyyy}) only {2} can be applied. Eligible for {3} from {4:dd/MM/yyyy}.",
                 ProbationDays, joined, FormatLeaveTypeList(ProbationAllowedLeaveTypes), leaveTypeName, joined.AddDays(ProbationDays)));
+        }
+
+        /// <summary>Lower-case letters and digits only, e.g. "UNPAID SICK LEAVE- STAFF" → "unpaidsickleavestaff".</summary>
+        private static string NormalizeLeaveTypeName(string name)
+        {
+            var chars = new System.Text.StringBuilder();
+            foreach (char c in name ?? string.Empty)
+            {
+                if (char.IsLetterOrDigit(c))
+                    chars.Append(char.ToLowerInvariant(c));
+            }
+            return chars.ToString();
         }
 
         /// <summary>Formats names as "A, B or C".</summary>
