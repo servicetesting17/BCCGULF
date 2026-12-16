@@ -32,6 +32,29 @@ namespace BCCGULF.Plugins
     /// </summary>
     public class JobOfferUploads : IPlugin
     {
+        /// <summary>
+        /// Name of the Job Offer's Agency (account lookup), or "" when no Agency is set.
+        /// Uses the Post Image, reads the Job Offer if the image doesn't have the column,
+        /// and reads the account when the lookup has no name.
+        /// </summary>
+        private static string GetAgencyName(IOrganizationService service, ITracingService tracingService, Entity postImage, Guid jobOfferId)
+        {
+            EntityReference agency = postImage.Contains(JobOffer.Agency)
+                ? postImage.GetAttributeValue<EntityReference>(JobOffer.Agency)
+                : service.Retrieve(JobOffer.EntityName, jobOfferId, new ColumnSet(JobOffer.Agency))
+                         .GetAttributeValue<EntityReference>(JobOffer.Agency);
+
+            if (agency == null)
+                return string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(agency.Name))
+                return agency.Name;
+
+            var account = service.Retrieve(agency.LogicalName, agency.Id, new ColumnSet("name"));
+            tracingService.Trace("Agency name read from {0} {1}", agency.LogicalName, agency.Id);
+            return account.GetAttributeValue<string>("name") ?? string.Empty;
+        }
+
         // Configuration - Update these with your actual values
         private const string BASE_API_URL = "https://eportal.yovant.ae/api/bcc/webhook/";
         private const string API_KEY = "cc782227-a72c-40e0-97e4-6e7771f2d0c1";
@@ -93,6 +116,15 @@ namespace BCCGULF.Plugins
                     tracingService.Trace("PostImage not found. Ensure plugin is registered with PostImage.");
                     return;
                 }
+
+                // Only Job Offers whose Agency is Yovant are sent to the Yovant portal
+                string agencyName = GetAgencyName(service, tracingService, postImage, context.PrimaryEntityId);
+                if (agencyName.IndexOf("Yovant", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    tracingService.Trace("Agency '{0}' is not Yovant. Nothing to process.", agencyName);
+                    return;
+                }
+                tracingService.Trace("Agency '{0}' is Yovant. Continuing.", agencyName);
 
                 Entity target = context.InputParameters.Contains("Target")
                     ? context.InputParameters["Target"] as Entity

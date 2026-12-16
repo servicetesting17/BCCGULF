@@ -19,7 +19,7 @@ namespace BCCGULF.BatchJobs
 
         // Microsoft's sample app registration for interactive sign-in during development
         private const string InteractiveConnectionFormat =
-            "AuthType=OAuth;Url={0};AppId=51f81489-12ee-4a9e-aaae-a2591f45987d;RedirectUri=app://58145B91-0C36-4500-8554-080854F2AC97;LoginPrompt=Auto";
+            "AuthType=OAuth;Url={0};AppId=51f81489-12ee-4a9e-aaae-a2591f45987d;RedirectUri=http://localhost;LoginPrompt=Auto";
 
         public static int Main(string[] args)
         {
@@ -58,6 +58,10 @@ namespace BCCGULF.BatchJobs
                             new ProjectedLeavesBackfillJob(service, tracingService, commit).Run();
                             break;
 
+                        case "restore-leave-balances":
+                            new LeaveBalanceAuditRestoreJob(service, args, commit).Run();
+                            break;
+
                         default:
                             Console.Error.WriteLine("Unknown job: " + job);
                             PrintUsage();
@@ -87,8 +91,18 @@ namespace BCCGULF.BatchJobs
             Console.WriteLine();
             Console.WriteLine("Jobs:");
             Console.WriteLine("  projected-leaves   Create Projected Leaves (current leave year) for existing Bookable Resources");
+            Console.WriteLine("  restore-leave-balances   Restore Leave Balance fields from Audit History");
+            Console.WriteLine("        [--user <systemuserid>]   default: Aditya Fernando (47054bd6-2454-f111-bec6-7ced8d57eff6)");
+            Console.WriteLine("        [--from yyyy-MM-dd] [--to yyyy-MM-dd]   local dates, default: yesterday");
+            Console.WriteLine("        [--fields bcc_usedleaves,bcc_totalleaves,...]   default: every field the user changed");
+            Console.WriteLine("        [--record <bcc_leavebalanceid>]   one record only (for a test)");
+            Console.WriteLine("        [--name <bcc_name>]   one record by name, e.g. LBS-0001");
+            Console.WriteLine("        [--leave-type <bcc_leavetypeid>]   also set Leave Type to this value on every record");
+            Console.WriteLine("        [--force]   also restore fields that changed again later (conflicts)");
+            Console.WriteLine("        [--bypass-plugins]   skip custom plugins on the update (needs the bypass privilege)");
+            Console.WriteLine("        [--out <folder>]   where CSVs go, default: .\\restore-output");
             Console.WriteLine();
-            Console.WriteLine("Without --commit the job runs as a dry run and creates nothing.");
+            Console.WriteLine("Without --commit the job runs as a dry run and changes nothing.");
         }
     }
 }

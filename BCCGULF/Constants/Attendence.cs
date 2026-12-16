@@ -77,6 +77,8 @@ namespace BCCGULF.Constants
         public const string CheckOutEmailReply = "bcc_checkoutemailreply";
         /// <summary>Type: String (Check Out Reply) — early check-out reply text without HTML, first 400 characters</summary>
         public const string CheckOutReply = "bcc_checkoutreply";
+        /// <summary>Type: Boolean (Yes/No), RequiredLevel: None, DefaultValue: No — worked on a Saturday, Sunday or Holiday with both check-in and check-out</summary>
+        public const string CompOffEligibility = "bcc_compoffeligibility";
 
 
         #endregion Attributes

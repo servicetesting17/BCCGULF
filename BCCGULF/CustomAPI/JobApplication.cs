@@ -42,6 +42,9 @@ namespace BCCGULF.CustomAPI
                 if (model == null)
                     throw new InvalidPluginExecutionException("Invalid JSON");
 
+                tracingService.Trace("Validating Passport Number...");
+                ValidatePassportNumberIsUnique(service, model.bcc_passportno, tracingService);
+
                 tracingService.Trace("Building entity from model...");
                 Entity entity = BuildEntityFromModel(model, service, tracingService);
 
@@ -59,6 +62,39 @@ namespace BCCGULF.CustomAPI
                 tracingService.Trace("Exception: {0}", ex.ToString());
                 throw new InvalidPluginExecutionException($"Error in JobApplication plugin: {ex.Message}", ex);
             }
+        }
+
+        /// <summary>
+        /// Throws if a Job Application (active or inactive) already has this Passport Number.
+        /// </summary>
+        private static void ValidatePassportNumberIsUnique(IOrganizationService service, string passportNo, ITracingService tracingService)
+        {
+            if (string.IsNullOrWhiteSpace(passportNo))
+            {
+                tracingService.Trace("No Passport Number supplied, skipping duplicate check.");
+                return;
+            }
+
+            string trimmed = passportNo.Trim();
+
+            var query = new QueryExpression("bcc_jobapplication")
+            {
+                ColumnSet = new ColumnSet("bcc_jobapplicationnumber"),
+                TopCount = 1
+            };
+            query.Criteria.AddCondition("bcc_passportno", ConditionOperator.Equal, trimmed);
+
+            EntityCollection existing = service.RetrieveMultiple(query);
+            if (existing.Entities.Count > 0)
+            {
+                string number = existing.Entities[0].GetAttributeValue<string>("bcc_jobapplicationnumber");
+                tracingService.Trace("Duplicate Passport Number {0} found on Job Application {1}", trimmed, existing.Entities[0].Id);
+                throw new InvalidPluginExecutionException(string.IsNullOrEmpty(number)
+                    ? string.Format("A Job Application with Passport Number {0} already exists.", trimmed)
+                    : string.Format("A Job Application with Passport Number {0} already exists ({1}).", trimmed, number));
+            }
+
+            tracingService.Trace("Passport Number {0} is unique.", trimmed);
         }
 
         private T DeserializeJson<T>(string json, ITracingService tracingService)

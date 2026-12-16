@@ -83,6 +83,7 @@ namespace BCCGULF.Plugins
                         <attribute name='{1}' />
                         <attribute name='{2}' />
                         <attribute name='{5}' />
+                        <attribute name='{6}' />
                         <filter type='and'>
                           <condition attribute='statecode' operator='eq' value='0' />
                           <condition attribute='{3}' operator='eq' value='{4}' />
@@ -94,10 +95,14 @@ namespace BCCGULF.Plugins
                     EvaluationItem.PrimaryKey,     // {2} bcc_evaluationitemid
                     EvaluationItem.Evaluation,     // {3} bcc_evaluationid
                     evaluationRef.Id,              // {4} evaluation id
-                    EvaluationItem.Weightage);     // {5} bcc_weightage
+                    EvaluationItem.Weightage,      // {5} bcc_weightage
+                    EvaluationItem.EmployeeInput); // {6} bcc_employeeinput
 
                 var evaluationItems = service.RetrieveMultiple(new FetchExpression(fetchXml));
                 tracingService.Trace("Evaluation Items found: {0}", evaluationItems.Entities.Count);
+
+                // ── Validation: Manager Input and Employee Input totals may not exceed 100 ──
+                ValidateInputTotals(evaluationItems, inputTarget, tracingService);
 
                 if (evaluationItems.Entities.Count == 0)
                 {
@@ -199,12 +204,65 @@ namespace BCCGULF.Plugins
                     scorePercentage, matchedGradeOptionValue);
                 tracingService.Trace("OnUpdateEvaluationItem: Plugin execution completed successfully.");
             }
+            catch (InvalidPluginExecutionException)
+            {
+                // Validation messages go to the user as they are
+                throw;
+            }
             catch (Exception ex)
             {
                 tracingService.Trace("OnUpdateEvaluationItem: Error - {0}", ex.ToString());
                 throw new InvalidPluginExecutionException(
                     "An error occurred in OnUpdateEvaluationItem plugin: " + ex.Message, ex);
             }
+        }
+
+        private const int MaxInputTotal = 100;
+
+        /// <summary>
+        /// Throws when the sum of Manager Input or Employee Input across the Evaluation's active items is above 100.
+        /// Values being saved on the current item (Target) are used in place of the stored ones, so the check is
+        /// correct whether the step runs before or after the save.
+        /// </summary>
+        private static void ValidateInputTotals(EntityCollection items, Entity inputTarget, ITracingService tracingService)
+        {
+            int totalManager = 0, totalEmployee = 0;
+            bool currentFound = false;
+
+            foreach (var item in items.Entities)
+            {
+                bool isCurrent = item.Id == inputTarget.Id;
+                currentFound |= isCurrent;
+                totalManager += GetInt(isCurrent && inputTarget.Contains(EvaluationItem.ManagerInput) ? inputTarget : item, EvaluationItem.ManagerInput);
+                totalEmployee += GetInt(isCurrent && inputTarget.Contains(EvaluationItem.EmployeeInput) ? inputTarget : item, EvaluationItem.EmployeeInput);
+            }
+
+            // Item not returned yet (e.g. pre-operation Create) — add its values
+            if (!currentFound && inputTarget.GetAttributeValue<OptionSetValue>(EvaluationItem.Status)?.Value != (int)EvaluationItem.Status_OptionSet.Inactive)
+            {
+                totalManager += GetInt(inputTarget, EvaluationItem.ManagerInput);
+                totalEmployee += GetInt(inputTarget, EvaluationItem.EmployeeInput);
+            }
+
+            tracingService.Trace("Input totals — Manager: {0}, Employee: {1} (max {2})", totalManager, totalEmployee, MaxInputTotal);
+
+            var errors = new List<string>();
+            if (totalManager > MaxInputTotal)
+                errors.Add(string.Format("Total Manager Input is {0}", totalManager));
+            if (totalEmployee > MaxInputTotal)
+                errors.Add(string.Format("Total Employee Input is {0}", totalEmployee));
+
+            if (errors.Count > 0)
+            {
+                throw new InvalidPluginExecutionException(string.Format(
+                    "{0}. The sum of the Evaluation Items cannot be greater than {1}. Please reduce the values and save again.",
+                    string.Join(" and ", errors), MaxInputTotal));
+            }
+        }
+
+        private static int GetInt(Entity entity, string attribute)
+        {
+            return entity.Contains(attribute) && entity[attribute] != null ? entity.GetAttributeValue<int>(attribute) : 0;
         }
 
         /// <summary>

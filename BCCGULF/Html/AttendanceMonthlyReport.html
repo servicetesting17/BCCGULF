@@ -427,7 +427,8 @@
             paternity: { label: "Paternity", fill: "#44546A", text: "#FFFFFF" },
             compOff: { label: "Approved /Compoff", fill: "#A9D18E", text: "#000000" }
         };
-        var LEAVE_DEFAULT = { label: "Other Leave", fill: "#FFC000", text: "#000000" };
+        // Not yellow/amber, so yellow on the report always means a Public Holiday
+        var LEAVE_DEFAULT = { label: "Other Leave", fill: "#FF99CC", text: "#000000" };
 
         // CRM Leave Type name → Excel legend. Names are compared without case, spaces or punctuation,
         // so "Annual Leave- Worker" and "Annual Leave - Worker" both match.
@@ -795,6 +796,8 @@
                 "<attribute name='new_date' />" +
                 "<attribute name='bcc_intime' />" +
                 "<attribute name='bcc_outtime' />" +
+                "<attribute name='bcc_totalworkinghours' />" +
+                "<attribute name='bcc_totalworkinghoursdecimal' />" +
                 "<attribute name='new_employee_id' />" +
                 "<attribute name='new_leaverequestid' />" +
                 "<order attribute='new_biometricid' />" +
@@ -834,7 +837,8 @@
         async function fetchHolidayDays(xrm, firstDay, lastDay) {
             var days = {};
             try {
-                var result = await xrm.WebApi.retrieveMultipleRecords("bcc_holiday",
+                // Table logical name is bcc_holidays (plural), same as CreateTimeEntry.html / LeaveRequest.js
+                var result = await xrm.WebApi.retrieveMultipleRecords("bcc_holidays",
                     "?$select=bcc_holidaydate,bcc_holidayenddate&$filter=statecode eq 0 and bcc_holidaydate le " +
                     lastDay + "T23:59:59Z");
                 result.entities.forEach(function (h) {
@@ -843,15 +847,16 @@
                     var e = toDateParts(h.bcc_holidayenddate) || s;
                     var start = new Date(s.y, s.m - 1, s.d);
                     var end = new Date(e.y, e.m - 1, e.d);
-                    // Same rule as CreateTimeEntry.html (end date exclusive), but a one-day holiday still counts
-                    if (end <= start) end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-                    for (var d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
+                    if (end < start) end = start;
+                    // End date is inclusive (Holiday Duration: 26–29 May = 4 days)
+                    for (var d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
                         var key = dateKey(d);
                         if (key >= firstDay && key <= lastDay) days[key] = true;
                     }
                 });
             } catch (err) {
                 console.error("Holidays could not be loaded:", err);
+                days = null;   // runReport shows a warning
             }
             return days;
         }
@@ -876,9 +881,12 @@
                     };
                 }
 
-                var day = emp.days[key] || (emp.days[key] = { inTime: "", outTime: "", leaveType: "" });
+                var day = emp.days[key] || (emp.days[key] = { inTime: "", outTime: "", leaveType: "", hours: 0 });
                 if (r.bcc_intime) day.inTime = day.inTime || r.bcc_intime;
                 if (r.bcc_outtime) day.outTime = r.bcc_outtime;
+                var hrs = parseFloat(r.bcc_totalworkinghoursdecimal);
+                if (!(hrs > 0)) hrs = parseFloat(r.bcc_totalworkinghours);
+                if (hrs > 0) day.hours += hrs;
                 if (r["lt.bcc_name"]) day.leaveType = r["lt.bcc_name"];
                 else if (r._new_leaverequestid_value && !day.leaveType) day.leaveType = "Leave";
             });
@@ -889,7 +897,29 @@
             return rows;
         }
 
-        // Status of one cell: weekend > leave > holiday > present > future > absent
+        // "HH:mm", "HH:mm:ss" or ISO date-time → minutes since midnight; null when empty or unreadable
+        function timeToMinutes(value) {
+            if (!value) return null;
+            var s = String(value).trim();
+            if (s.indexOf("T") > 0) {
+                var dt = new Date(s);
+                return isNaN(dt.getTime()) ? null : dt.getHours() * 60 + dt.getMinutes();
+            }
+            var m = /^(\d{1,2}):(\d{2})/.exec(s);
+            return m ? (+m[1]) * 60 + (+m[2]) : null;
+        }
+
+        // Did the employee actually work that day? Duration > 0, or In and Out both set with Out − In > 0.
+        function hasWorked(att) {
+            if (!att) return false;
+            if (att.hours > 0) return true;
+            var inMin = timeToMinutes(att.inTime), outMin = timeToMinutes(att.outTime);
+            return inMin !== null && outMin !== null && outMin - inMin > 0;
+        }
+
+        // Status of one cell: weekend > holiday (not worked) > leave > present > future > absent
+        // Yellow comes only from the Public Holidays table (bcc_holiday). It is used when the day's attendance has
+        // no duration and no valid In/Out (empty, or Out − In ≤ 0), or there is no attendance at all.
         // i = index into rep.dates
         function cellInfo(rep, row, i) {
             var date = rep.dates[i];
@@ -902,10 +932,10 @@
             var style, label;
             if (dow === 0 || dow === 6) {
                 style = STATUS.weekend; label = "Weekend";
+            } else if (rep.holidays[key] && !hasWorked(att)) {
+                style = STATUS.holiday; label = "Public Holiday" + (att && att.leaveType ? " (Leave: " + att.leaveType + ")" : "");
             } else if (att && att.leaveType) {
                 style = leaveStyle(att.leaveType); label = att.leaveType;
-            } else if (rep.holidays[key]) {
-                style = STATUS.holiday; label = "Public Holiday";
             } else if (att && (att.inTime || att.outTime)) {
                 style = STATUS.present; label = "Working";
             } else if (date > rep.today) {
@@ -958,7 +988,7 @@
                     filterText: filterText,
                     sheetName: period.sheetName,
                     fileTag: period.fileTag,
-                    holidays: results[1],
+                    holidays: results[1] || {},
                     today: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
                     rows: []
                 };
@@ -968,7 +998,8 @@
 
                 setStatus(report.rows.length + (report.rows.length === 1 ? " employee" : " employees") +
                     (leaveFilters.length ? " (of " + allRows.length + ")" : "") + ", " +
-                    results[0].length + " attendance records — " + report.title + (filterText ? " — " + filterText : ""));
+                    results[0].length + " attendance records — " + report.title + (filterText ? " — " + filterText : "") +
+                    (results[1] ? "" : " — WARNING: Holidays could not be loaded, see browser console (F12)"), !results[1]);
                 $("exportBtn").disabled = report.rows.length === 0;
                 goToPage(1);
             } catch (err) {
