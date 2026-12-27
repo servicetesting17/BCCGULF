@@ -42,6 +42,29 @@ namespace BCCGULF.CustomAPI
                 if (model == null)
                     throw new InvalidPluginExecutionException("Invalid JSON");
 
+                // Operation: "Create" (default when empty) or "Update"
+                string operation = string.IsNullOrWhiteSpace(model.Operation) ? "Create" : model.Operation.Trim();
+                tracingService.Trace("Operation: {0}", operation);
+
+                // Signed Job Offer (bcc_otherdocument) must be attached for both operations
+                tracingService.Trace("Validating Signed Job Offer (bcc_otherdocument)...");
+                if (model.bcc_otherdocument == null
+                    || string.IsNullOrWhiteSpace(model.bcc_otherdocument.Base64Content)
+                    || string.IsNullOrWhiteSpace(model.bcc_otherdocument.FileName))
+                {
+                    throw new InvalidPluginExecutionException("Signed Job Offer is Required.");
+                }
+
+                if (string.Equals(operation, "Update", StringComparison.OrdinalIgnoreCase))
+                {
+                    Guid updatedId = UpdateSignedJobOffer(service, model, tracingService);
+                    context.OutputParameters["RecordId"] = updatedId;
+                    return;
+                }
+
+                if (!string.Equals(operation, "Create", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidPluginExecutionException(string.Format("Invalid Operation '{0}'. Use Create or Update.", operation));
+
                 tracingService.Trace("Validating Passport Number...");
                 ValidatePassportNumberIsUnique(service, model.bcc_passportno, tracingService);
 
@@ -62,6 +85,46 @@ namespace BCCGULF.CustomAPI
                 tracingService.Trace("Exception: {0}", ex.ToString());
                 throw new InvalidPluginExecutionException($"Error in JobApplication plugin: {ex.Message}", ex);
             }
+        }
+
+        /// <summary>
+        /// Update: finds the Job Application by Passport Number and uploads only the Signed Job Offer
+        /// (bcc_otherdocument). No other field is changed.
+        /// </summary>
+        private static Guid UpdateSignedJobOffer(IOrganizationService service, JobApplicationModel model, ITracingService tracingService)
+        {
+            if (string.IsNullOrWhiteSpace(model.bcc_passportno))
+                throw new InvalidPluginExecutionException("Passport Number is required for Update.");
+
+            string passportNo = model.bcc_passportno.Trim();
+
+            var query = new QueryExpression("bcc_jobapplication")
+            {
+                ColumnSet = new ColumnSet("bcc_jobapplicationnumber"),
+                TopCount = 1
+            };
+            query.Criteria.AddCondition("bcc_passportno", ConditionOperator.Equal, passportNo);
+            query.AddOrder("createdon", OrderType.Descending);
+
+            EntityCollection result = service.RetrieveMultiple(query);
+            if (result.Entities.Count == 0)
+                throw new InvalidPluginExecutionException(string.Format("No Job Application found with Passport Number {0}.", passportNo));
+
+            Guid recordId = result.Entities[0].Id;
+            tracingService.Trace("Updating Signed Job Offer on Job Application {0} (Passport Number {1})", recordId, passportNo);
+
+            Common.Common.UploadFile(
+                service,
+                "bcc_jobapplication",
+                recordId,
+                "bcc_otherdocument",
+                model.bcc_otherdocument.FileName,
+                model.bcc_otherdocument.FileType,
+                Convert.FromBase64String(model.bcc_otherdocument.Base64Content),
+                tracingService);
+
+            tracingService.Trace("Signed Job Offer updated.");
+            return recordId;
         }
 
         /// <summary>
@@ -416,6 +479,9 @@ namespace BCCGULF.CustomAPI
             [DataMember] public FileModel bcc_jafile { get; set; }
             [DataMember] public FileModel bcc_mohreletter { get; set; }
             [DataMember] public FileModel bcc_otherdocument { get; set; }
+
+            /// <summary>"Create" (default) or "Update" (uploads only bcc_otherdocument, found by bcc_passportno)</summary>
+            [DataMember] public string Operation { get; set; }
             [DataMember] public FileModel bcc_passport { get; set; }
             [DataMember] public FileModel bcc_passport2 { get; set; }
             [DataMember] public FileModel bcc_passport3 { get; set; }

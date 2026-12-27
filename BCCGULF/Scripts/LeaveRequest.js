@@ -30,6 +30,7 @@ LeaveRequest.Form = {
         holidayEndDateField: "bcc_holidayenddate",
         attachmentRequiredField: "bcc_attachmentrequired",
         attachmentField: "bcc_attachment",
+        submittedOnField: "bcc_submittedon",             // set to the current date on Send for Approval
         projectLeavesField: "bcc_projectedleaves",       // Leave Request field showing projected Annual Leave days
         projectedLeavesLogicalName: "bcc_projectedleaves",
         projectedLeavesResourceField: "_bcc_bookableresourceid_value",
@@ -37,6 +38,10 @@ LeaveRequest.Form = {
         projectedLeavesYearField: "bcc_year",
         projectedLeavesDaysField: "bcc_days",
         leaveRestrictionDaysField: "bcc_leaverestrictiondays", // Leave Type: days between today and Start Date must be greater than this
+        draftStatus: 755700002,          // Leave Request statuscode: Draft
+        pendingApprovalStatus: 1,        // Leave Request statuscode: Pending Approval
+        hrApprovedStatus: 2,             // Leave Request statuscode: HR Approved
+        sickLeaveCertificateDays: 2,     // Sick Leave of this many days or more always needs the DHA approved certificate
         staffResourceTypeValue: 100000001  // option-set value of "Staff" in the new_type field — update if different
     },
 
@@ -79,6 +84,12 @@ LeaveRequest.Form = {
 
             if (!LeaveRequest.Form.__onSaveHandlerAdded) {
                 formContext.data.entity.addOnSave(LeaveRequest.Form.onSave);
+                // A new record becomes an existing one after its first save, so the attachment rule is applied again
+                if (formContext.data.entity.addOnPostSave) {
+                    formContext.data.entity.addOnPostSave(function (postSaveContext) {
+                        LeaveRequest.Form.refreshAttachmentRule(postSaveContext.getFormContext());
+                    });
+                }
                 LeaveRequest.Form.__onSaveHandlerAdded = true;
             }
             LeaveRequest.Form.loadLeaveRestrictionDays(formContext).catch(function (error) {
@@ -87,19 +98,8 @@ LeaveRequest.Form = {
 
             LeaveRequest.Form.loadLeaveBalance(formContext);
 
-            // Check if leave type has attachment required on form load
-            var leaveTypeAttr = formContext.getAttribute(LeaveRequest.Form.config.leaveTypeField);
-            var numberOfDaysAttr = formContext.getAttribute(LeaveRequest.Form.config.numberOfDaysField).getValue();
-
-            if (leaveTypeAttr) {
-                var leaveTypeLookup = leaveTypeAttr.getValue();
-                if (leaveTypeLookup && leaveTypeLookup.length > 0) {
-                    var leaveTypeId = LeaveRequest.Form.normalizeGuid(leaveTypeLookup[0].id);
-                    LeaveRequest.Form.checkLeaveTypeAttachmentRequired(leaveTypeId, formContext);
-                } else {
-                    LeaveRequest.Form.setAttachmentFieldVisibility(formContext, false);
-                }
-            }
+            // Show the Attachment field, and make it mandatory when the Sick Leave rule needs it
+            LeaveRequest.Form.refreshAttachmentRule(formContext);
 
             // If Create form, clear the replacement staff field
             if (formContext.ui.getFormType() === 1) {
@@ -293,6 +293,7 @@ LeaveRequest.Form = {
             var formContext = executionContext.getFormContext();
             LeaveRequest.Form.calculateNumberOfDays(formContext);
             LeaveRequest.Form.calculateProjectedLeaves(formContext);
+            LeaveRequest.Form.refreshAttachmentRule(formContext);
         } catch (error) {
             console.error("Error on Date Field Change: " + error.message);
         }
@@ -567,6 +568,7 @@ LeaveRequest.Form = {
                 LeaveRequest.Form.clearLeaveTypeFilter(formContext);
                 LeaveRequest.Form.clearLeaveBalance(formContext);
                 LeaveRequest.Form.calculateProjectedLeaves(formContext);
+                LeaveRequest.Form.refreshAttachmentRule(formContext);
                 return;
             }
 
@@ -576,6 +578,7 @@ LeaveRequest.Form = {
             formContext.getAttribute(LeaveRequest.Form.config.leaveTypeField).setValue(null);
             LeaveRequest.Form.clearLeaveBalance(formContext);
             LeaveRequest.Form.calculateProjectedLeaves(formContext);
+            LeaveRequest.Form.refreshAttachmentRule(formContext);
 
             LeaveRequest.Form.fetchResourceById(resourceId, formContext);
         } catch (error) {
@@ -595,19 +598,7 @@ LeaveRequest.Form = {
                 console.error("Error loading leave restriction days: " + error.message);
             });
 
-            // Check if leave type has attachment required
-            var leaveTypeAttr = formContext.getAttribute(LeaveRequest.Form.config.leaveTypeField);
-            var numberOfDaysAttr = formContext.getAttribute(LeaveRequest.Form.config.numberOfDaysField);
-
-            if (leaveTypeAttr) {
-                var leaveTypeLookup = leaveTypeAttr.getValue();
-                if (leaveTypeLookup && leaveTypeLookup.length > 0) {
-                    var leaveTypeId = LeaveRequest.Form.normalizeGuid(leaveTypeLookup[0].id);
-                    LeaveRequest.Form.checkLeaveTypeAttachmentRequired(leaveTypeId, formContext);
-                } else {
-                    LeaveRequest.Form.setAttachmentFieldVisibility(formContext, false);
-                }
-            }
+            LeaveRequest.Form.refreshAttachmentRule(formContext);
         } catch (error) {
             console.error("Error on Leave Type Field Change: " + error.message);
         }
@@ -915,10 +906,187 @@ LeaveRequest.Form = {
     },
 
     /**
+     * Apply the attachment rule to the form (load, save, and Employee / Leave Type / date change).
+     * Sick Leave: field always visible; mandatory on an existing Draft when getSickLeaveAttachmentReason says so.
+     * It is not mandatory on a new record, because a file can only be added after the first save.
+     * Other leave types: visibility from the Leave Type's bcc_attachmentrequired, never mandatory.
+     */
+    refreshAttachmentRule: function (formContext) {
+        try {
+            var form = LeaveRequest.Form;
+            // Only the latest check may change the form; answers from older ones are ignored
+            var checkId = form.__attachmentCheckId = (form.__attachmentCheckId || 0) + 1;
+            form.setAttachmentMandatory(formContext, null);
+
+            var leaveType = form.getLookup(formContext, form.config.leaveTypeField);
+            if (!leaveType) {
+                form.setAttachmentFieldVisibility(formContext, false);
+                return;
+            }
+
+            if (!form.isSickLeaveType(leaveType)) {
+                form.checkLeaveTypeAttachmentRequired(form.normalizeGuid(leaveType.id), formContext);
+                return;
+            }
+
+            form.setAttachmentFieldVisibility(formContext, true);
+
+            // Submitted requests are locked, so a mandatory empty field would only block the approvers
+            if (formContext.getAttribute("statuscode").getValue() !== form.config.draftStatus) {
+                return;
+            }
+
+            form.getSickLeaveAttachmentReason(formContext)
+                .then(function (reason) {
+                    if (checkId !== form.__attachmentCheckId) return;
+                    form.setAttachmentMandatory(formContext, reason);
+                })
+                .catch(function (error) {
+                    // Send for Approval repeats the check and stops if it fails again
+                    console.error("Error checking the Sick Leave attachment rule: " + error.message);
+                });
+        } catch (error) {
+            console.error("Error in refreshAttachmentRule: " + error.message);
+        }
+    },
+
+    getLookup: function (formContext, fieldName) {
+        var attr = formContext.getAttribute(fieldName);
+        var value = attr ? attr.getValue() : null;
+        return value && value.length > 0 ? value[0] : null;
+    },
+
+    isSickLeaveType: function (leaveType) {
+        return !!leaveType && (leaveType.name || "").toLowerCase().indexOf("sick") !== -1;
+    },
+
+    /**
+     * Why this Sick Leave needs an attachment, or null when it doesn't (Promise).
+     * - 2 days or more: always.
+     * - Less than 2 days: when the employee already has an HR Approved Sick Leave starting in the same calendar quarter.
+     */
+    getSickLeaveAttachmentReason: function (formContext) {
+        var form = LeaveRequest.Form;
+        var config = form.config;
+
+        if (!form.isSickLeaveType(form.getLookup(formContext, config.leaveTypeField))) {
+            return Promise.resolve(null);
+        }
+
+        var startValue = formContext.getAttribute(config.startTimeField).getValue();
+        var endValue = formContext.getAttribute(config.endTimeField).getValue();
+
+        // Counted from the dates: Number of Days isn't recalculated when only the Leave Type changes
+        var days = startValue && endValue
+            ? form.calculateLeaveDaysExcludingNonWorkingDays(new Date(startValue), new Date(endValue), {}, false)
+            : (formContext.getAttribute(config.numberOfDaysField).getValue() || 0);
+
+        if (days >= config.sickLeaveCertificateDays) {
+            return Promise.resolve("A DHA approved certificate must be attached for Sick Leave of " +
+                config.sickLeaveCertificateDays + " days or more.");
+        }
+
+        var resource = form.getLookup(formContext, config.resourceField);
+        if (!resource || !startValue) {
+            return Promise.resolve(null);
+        }
+
+        return form.hasApprovedSickLeaveInQuarter(resource.id, new Date(startValue), formContext.data.entity.getId())
+            .then(function (found) {
+                return found
+                    ? "Only one Sick Leave per quarter is allowed without a medical report. This employee already has an approved Sick Leave in this quarter, so an attachment is required."
+                    : null;
+            });
+    },
+
+    /**
+     * Does the employee have another HR Approved Sick Leave whose Start Date is in the same calendar quarter?
+     */
+    hasApprovedSickLeaveInQuarter: function (resourceId, startDate, currentRecordId) {
+        var form = LeaveRequest.Form;
+        var config = form.config;
+        var quarterMonth = Math.floor(startDate.getMonth() / 3) * 3;
+        var quarterStart = form.getDateKey(new Date(startDate.getFullYear(), quarterMonth, 1));
+        var quarterEnd = form.getDateKey(new Date(startDate.getFullYear(), quarterMonth + 3, 0));
+
+        var fetchXml = [
+            "<fetch top='1'>",
+            "  <entity name='bcc_leaverequest'>",
+            "    <attribute name='bcc_leaverequestid' />",
+            "    <filter type='and'>",
+            "      <condition attribute='" + config.resourceField + "' operator='eq' value='" + form.normalizeGuid(resourceId) + "' />",
+            "      <condition attribute='statuscode' operator='eq' value='" + config.hrApprovedStatus + "' />",
+            "      <condition attribute='" + config.startTimeField + "' operator='on-or-after' value='" + quarterStart + "' />",
+            "      <condition attribute='" + config.startTimeField + "' operator='on-or-before' value='" + quarterEnd + "' />",
+            currentRecordId
+                ? "      <condition attribute='bcc_leaverequestid' operator='ne' value='" + form.normalizeGuid(currentRecordId) + "' />"
+                : "",
+            "    </filter>",
+            "    <link-entity name='" + config.leaveTypeLogicalName + "' from='bcc_leavetypeid' to='" + config.leaveTypeField + "' link-type='inner'>",
+            "      <filter>",
+            "        <condition attribute='bcc_name' operator='like' value='%sick%' />",
+            "      </filter>",
+            "    </link-entity>",
+            "  </entity>",
+            "</fetch>"
+        ].join("");
+
+        return Xrm.WebApi.retrieveMultipleRecords("bcc_leaverequest", "?fetchXml=" + encodeURIComponent(fetchXml))
+            .then(function (result) {
+                return result.entities.length > 0;
+            });
+    },
+
+    /**
+     * Is a file attached? Uses the form value, then the saved record (Promise).
+     */
+    hasAttachment: function (formContext) {
+        var field = LeaveRequest.Form.config.attachmentField;
+        var attr = formContext.getAttribute(field);
+        var value = attr ? attr.getValue() : null;
+
+        if (value && value.length !== 0) {
+            return Promise.resolve(true);
+        }
+
+        var recordId = LeaveRequest.Form.normalizeGuid(formContext.data.entity.getId());
+        // Not saved yet, or the file was just removed on the form
+        if (!recordId || (attr && attr.getIsDirty())) {
+            return Promise.resolve(false);
+        }
+
+        return Xrm.WebApi.retrieveRecord("bcc_leaverequest", recordId, "?$select=" + field)
+            .then(function (record) {
+                return !!record[field];
+            });
+    },
+
+    /**
+     * Make the Attachment mandatory and show why; reason = null removes both.
+     */
+    setAttachmentMandatory: function (formContext, reason) {
+        var notificationId = "sickLeaveAttachment";
+        var attr = formContext.getAttribute(LeaveRequest.Form.config.attachmentField);
+        var isExistingRecord = formContext.ui.getFormType() !== 1;
+
+        if (attr) {
+            attr.setRequiredLevel(reason && isExistingRecord ? "required" : "none");
+        }
+
+        if (reason) {
+            formContext.ui.setFormNotification(
+                reason + (isExistingRecord ? "" : " Save the request first, then add the file."), "WARNING", notificationId);
+        } else {
+            formContext.ui.clearFormNotification(notificationId);
+        }
+    },
+
+    /**
      * Fetch Leave Type record and check if attachment is required
      */
     checkLeaveTypeAttachmentRequired: function (leaveTypeId, formContext) {
         try {
+            var checkId = LeaveRequest.Form.__attachmentCheckId;
             var config = LeaveRequest.Form.config;
             var fetchXml = [
                 "<fetch top='1'>",
@@ -933,6 +1101,8 @@ LeaveRequest.Form = {
 
             Xrm.WebApi.retrieveMultipleRecords(config.leaveTypeLogicalName, "?fetchXml=" + encodeURIComponent(fetchXml))
                 .then(function (result) {
+                    if (checkId !== LeaveRequest.Form.__attachmentCheckId) return; // form changed meanwhile
+
                     var attachmentRequired = false;
 
                     if (result.entities.length > 0) {
@@ -948,6 +1118,7 @@ LeaveRequest.Form = {
                 })
                 .catch(function (error) {
                     console.error("Error fetching leave type record: " + error.message);
+                    if (checkId !== LeaveRequest.Form.__attachmentCheckId) return;
                     LeaveRequest.Form.setAttachmentFieldVisibility(formContext, false);
                 });
         } catch (error) {
@@ -981,22 +1152,61 @@ LeaveRequest.Form = {
 
 LeaveRequest.Ribbon = {
 
+    /**
+     * Send for Approval: checks the Sick Leave attachment rule, then sets the status to Pending Approval
+     * and Submitted On to the current date, and saves.
+     * The request stays in Draft when the attachment is missing or the save fails.
+     */
     onClickSendForApproval: function (formContext) {
-        try {
-            formContext.getAttribute("statuscode").setValue(1); // Set statuscode to 1 (Inactive) to trigger workflow
-            formContext.data.entity.save().then(
-                function success() {
-                    LeaveRequest.Form.showSuccessAlert("Leave request sent for approval successfully.");
-                },
-                function (error) {
-                    console.error("Error saving record: " + error.message);
-                    LeaveRequest.Form.showErrorAlert("Failed to send leave request for approval. Please try again.");
+        var form = LeaveRequest.Form;
+        var statusAttr = formContext.getAttribute("statuscode");
+        var previousStatus = statusAttr.getValue();
+        var submittedOnAttr = formContext.getAttribute(form.config.submittedOnField);
+        var previousSubmittedOn = submittedOnAttr ? submittedOnAttr.getValue() : null;
+
+        form.showProgress("Checking leave request...");
+
+        return form.getSickLeaveAttachmentReason(formContext)
+            .then(function (reason) {
+                if (!reason) return null;
+                return form.hasAttachment(formContext).then(function (attached) {
+                    return attached ? null : reason;
+                });
+            })
+            .then(function (missingReason) {
+                if (missingReason) {
+                    form.hideProgress();
+                    form.setAttachmentFieldVisibility(formContext, true);
+                    form.setAttachmentMandatory(formContext, missingReason);
+                    Xrm.Navigation.openErrorDialog({ message: missingReason });
+                    return;
                 }
-            );
-        } catch (error) {
-            console.error("Error in onClickSendForApproval: " + error.message);
-        }
+
+                // Loaded first so onSave validates in one go instead of holding this save and starting another
+                return form.loadLeaveRestrictionDays(formContext)
+                    .then(function () {
+                        statusAttr.setValue(form.config.pendingApprovalStatus);
+                        if (submittedOnAttr) {
+                            submittedOnAttr.setValue(new Date());
+                            submittedOnAttr.setSubmitMode("always"); // saved even when the field is read-only
+                        } else {
+                            console.warn(form.config.submittedOnField + " is not on the form, so it was not updated.");
+                        }
+                        return formContext.data.entity.save();
+                    })
+                    .then(function () {
+                        form.hideProgress();
+                        form.showSuccessAlert("Leave request sent for approval successfully.");
+                    });
+            })
+            .catch(function (error) {
+                statusAttr.setValue(previousStatus);
+                if (submittedOnAttr) {
+                    submittedOnAttr.setValue(previousSubmittedOn);
+                }
+                form.hideProgress();
+                console.error("Error in onClickSendForApproval: " + (error && error.message));
+                form.showErrorAlert("Failed to send leave request for approval. Please try again.");
+            });
     }
-
-
 };

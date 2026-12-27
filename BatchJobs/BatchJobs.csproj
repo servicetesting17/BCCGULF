@@ -17,6 +17,7 @@
   <!-- Shared with the plugin assembly so batch jobs run exactly the same logic -->
   <ItemGroup>
     <Compile Include="..\BCCGULF\Common\Common.cs" Link="Shared\Common.cs" />
+    <Compile Include="..\BCCGULF\Constants\Attendence.cs" Link="Shared\Constants\Attendence.cs" />
     <Compile Include="..\BCCGULF\Constants\BookableResource.cs" Link="Shared\Constants\BookableResource.cs" />
     <Compile Include="..\BCCGULF\Constants\LeaveBalance.cs" Link="Shared\Constants\LeaveBalance.cs" />
     <Compile Include="..\BCCGULF\Constants\LeaveType.cs" Link="Shared\Constants\LeaveType.cs" />

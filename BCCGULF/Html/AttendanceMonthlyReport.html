@@ -413,6 +413,7 @@
             holiday: { label: "Public & Approved Holidays", fill: "#FFFF00", text: "#000000" },
             present: { label: "Working", fill: "#FFFFFF", text: "#000000" },
             absent: { label: "Absent", fill: "#BFBFBF", text: "#000000" },
+            inactive: { label: "Inactive", fill: "#000000", text: "#FFFFFF" },
             future: { label: "", fill: "#FFFFFF", text: "#A19F9D" }
         };
 
@@ -769,10 +770,10 @@
         }
 
         function legendItems() {
-            // Same order as the Excel legend, then Working / Absent / Other
+            // Same order as the Excel legend, then Working / Absent / Other / Inactive
             return [LEAVE.approved, LEAVE.bereavement, LEAVE.businessTrip, LEAVE.sickWithCert, LEAVE.sickWithoutCert,
                 LEAVE.lwp, STATUS.holiday, STATUS.weekend, LEAVE.paternity, LEAVE.compOff,
-                STATUS.present, STATUS.absent, LEAVE_DEFAULT];
+                STATUS.present, STATUS.absent, LEAVE_DEFAULT, STATUS.inactive];
         }
 
         function renderLegend() {
@@ -810,6 +811,8 @@
                 "<attribute name='name' />" +
                 "<attribute name='bcc_userid' />" +
                 "<attribute name='new_type' />" +
+                "<attribute name='statecode' />" +
+                "<attribute name='bcc_dateofdeactive' />" +
                 typeFilterXml +
                 "</link-entity>" +
                 "<link-entity name='bcc_leaverequest' from='bcc_leaverequestid' to='new_leaverequestid' link-type='outer' alias='lr'>" +
@@ -861,6 +864,14 @@
             return days;
         }
 
+        // "YYYY-MM-DD" from which an inactive Bookable Resource is black; "" when active or no date is set.
+        // The status is checked too, because a reactivated employee can still have the old date.
+        function inactiveFromKey(r) {
+            if (Number(r["br.statecode"]) !== 1) return "";
+            var p = toDateParts(r["br.bcc_dateofdeactive"]);
+            return p ? p.y + "-" + pad(p.m) + "-" + pad(p.d) : "";
+        }
+
         function buildRows(records, firstDay, lastDay) {
             var byEmployee = {};
             records.forEach(function (r) {
@@ -877,6 +888,7 @@
                         empNo: r["br.bcc_userid"] || "",
                         type: r["br.new_type@OData.Community.Display.V1.FormattedValue"] || typeLabel(r["br.new_type"]),
                         name: r["br.name"] || r["_new_employee_id_value@OData.Community.Display.V1.FormattedValue"] || "",
+                        inactiveFrom: inactiveFromKey(r),
                         days: {}
                     };
                 }
@@ -917,9 +929,11 @@
             return inMin !== null && outMin !== null && outMin - inMin > 0;
         }
 
-        // Status of one cell: weekend > holiday (not worked) > leave > present > future > absent
-        // Yellow comes only from the Public Holidays table (bcc_holiday). It is used when the day's attendance has
+        // Status of one cell: inactive > weekend > holiday (not worked) > leave > present > future > absent
+        // Yellow comes only from the Public Holidays table (bcc_holidays). It is used when the day's attendance has
         // no duration and no valid In/Out (empty, or Out − In ≤ 0), or there is no attendance at all.
+        // Inactive (black) runs from bcc_dateofdeactive onwards, weekends and holidays included. The date itself keeps
+        // its normal colour when the employee worked that day.
         // i = index into rep.dates
         function cellInfo(rep, row, i) {
             var date = rep.dates[i];
@@ -930,7 +944,9 @@
             var times = att && (att.inTime || att.outTime) ? " | In: " + (att.inTime || "-") + "  Out: " + (att.outTime || "-") : "";
 
             var style, label;
-            if (dow === 0 || dow === 6) {
+            if (row.inactiveFrom && (key > row.inactiveFrom || (key === row.inactiveFrom && !hasWorked(att)))) {
+                style = STATUS.inactive; label = "Inactive since " + row.inactiveFrom.split("-").reverse().join("/");
+            } else if (dow === 0 || dow === 6) {
                 style = STATUS.weekend; label = "Weekend";
             } else if (rep.holidays[key] && !hasWorked(att)) {
                 style = STATUS.holiday; label = "Public Holiday" + (att && att.leaveType ? " (Leave: " + att.leaveType + ")" : "");

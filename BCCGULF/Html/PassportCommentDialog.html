@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Passport Release Comment</title>
+    <meta charset="utf-8" />
+
+    <style>
+        body {
+            font-family: "Segoe UI", sans-serif;
+            background-color: #f5f6fa;
+            color: #323130;
+            margin: 0;
+            padding: 0;
+        }
+
+        .popup-container {
+            background-color: #ffffff;
+            border-radius: 8px;
+            padding: 24px 28px;
+            max-width: 480px;
+            margin: 10px auto;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        }
+
+        .dialog-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #201f1e;
+            margin-bottom: 6px;
+        }
+
+        .dialog-subtitle {
+            font-size: 13px;
+            color: #605e5c;
+            margin-bottom: 18px;
+        }
+
+        .form-row {
+            margin-bottom: 10px;
+        }
+
+        .form-row label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #201f1e;
+            margin-bottom: 5px;
+        }
+
+        .form-row label .required-star {
+            color: #d13438;
+            margin-left: 2px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 8px 10px;
+            font-size: 13px;
+            font-family: "Segoe UI", sans-serif;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+            min-height: 90px;
+            box-sizing: border-box;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #0078d4;
+            box-shadow: 0 0 3px rgba(0, 120, 212, 0.4);
+        }
+
+        textarea.error-border {
+            border-color: #d13438;
+        }
+
+        .error-message {
+            color: #d13438;
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+        }
+
+        .error-message.visible {
+            display: block;
+        }
+
+        .api-error-box {
+            background-color: #fef0f0;
+            border: 1px solid #f1cbcb;
+            border-radius: 4px;
+            padding: 10px 12px;
+            font-size: 13px;
+            color: #a80000;
+            margin-top: 14px;
+            display: none;
+        }
+
+        .api-error-box.visible {
+            display: block;
+        }
+
+        .button-group {
+            text-align: right;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 8px 20px;
+            font-size: 13px;
+            font-weight: 500;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .submit-btn {
+            background-color: #0078d4;
+            color: white;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            background-color: #005fa3;
+        }
+
+        .submit-btn:disabled {
+            background-color: #a0c8ec;
+            cursor: not-allowed;
+        }
+
+        .close-btn {
+            background-color: #666;
+            color: white;
+            margin-left: 8px;
+        }
+
+        .close-btn:hover {
+            background-color: #444;
+        }
+    </style>
+
+    <script>
+        var pendingApprovalStatus = 755700002;
+        var decisions = {
+            approve: { title: "Approve Passport Release", label: "Comments", button: "Approve", color: "#107c10", status: 2, commentRequired: false },
+            reject: { title: "Reject Passport Release", label: "Rejection Reason", button: "Reject", color: "#d13438", status: 755700001, commentRequired: true }
+        };
+        var decision = null;
+        var recordId = "";
+
+        function getDialogData() {
+            var urlData = new URLSearchParams(window.location.search).get("data");
+            if (urlData) { return JSON.parse(urlData); }
+
+            var input = parent.Xrm.Utility.getPageContext().input;
+            var data = input.data || input.webresourceData;
+            return JSON.parse(data.webresourceData || data);
+        }
+
+        window.onload = function () {
+            try {
+                var data = getDialogData();
+                decision = decisions[data.action];
+                recordId = data.id;
+
+                document.getElementById("dialogTitle").textContent = decision.title;
+                document.getElementById("commentLabel").textContent = decision.label + (decision.commentRequired ? " *" : " (optional)");
+                document.getElementById("submitBtn").textContent = decision.button;
+                document.getElementById("submitBtn").style.backgroundColor = decision.color;
+            } catch (e) {
+                console.error("Error reading dialog data: " + e.message);
+                document.getElementById("submitBtn").disabled = true;
+                showApiError("The request could not be read. Please close and try again.");
+            }
+        };
+
+        function submitDecision() {
+            var commentBox = document.getElementById("commentBox");
+            var submitBtn = document.getElementById("submitBtn");
+            var comment = commentBox.value.trim();
+            var missing = decision.commentRequired && !comment;
+
+            document.getElementById("commentError").classList.toggle("visible", missing);
+            commentBox.classList.toggle("error-border", missing);
+            if (missing) { return; }
+
+            submitBtn.disabled = true;
+
+            // It may have been answered in Teams while this form was open
+            return parent.Xrm.WebApi.retrieveRecord("bcc_passporttransactions", recordId, "?$select=statuscode").then(function (record) {
+                if (record.statuscode !== pendingApprovalStatus) {
+                    showApiError("This request has already been processed.");
+                    return;
+                }
+
+                var today = new Date();
+                return parent.Xrm.WebApi.updateRecord("bcc_passporttransactions", recordId, {
+                    statecode: 1,
+                    statuscode: decision.status,
+                    bcc_approvedon: new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())).toISOString(),
+                    bcc_approvercomments: comment || null
+                }).then(closePopup);
+            }).catch(function (error) {
+                console.error("Error in submitDecision: " + error.message);
+                submitBtn.disabled = false;
+                showApiError("Error: " + error.message);
+            });
+        }
+
+        function showApiError(message) {
+            var apiError = document.getElementById("apiError");
+            apiError.textContent = message;
+            apiError.classList.add("visible");
+        }
+
+        function closePopup() {
+            if (parent.Xrm && parent.Xrm.Navigation && parent.Xrm.Navigation.close) {
+                parent.Xrm.Navigation.close();
+            } else {
+                window.close();
+            }
+        }
+    </script>
+</head>
+
+<body>
+    <div class="popup-container">
+        <div class="dialog-title" id="dialogTitle"></div>
+
+        <div class="form-row">
+            <label id="commentLabel" for="commentBox"></label>
+            <textarea id="commentBox" placeholder="Enter your comment here..." maxlength="2000"></textarea>
+            <div class="error-message" id="commentError">Rejection reason is required.</div>
+        </div>
+
+        <div class="api-error-box" id="apiError"></div>
+
+        <div class="button-group">
+            <button class="submit-btn" id="submitBtn" onclick="submitDecision()"></button>
+            <button class="close-btn" onclick="closePopup()">Cancel</button>
+        </div>
+    </div>
+</body>
+</html>

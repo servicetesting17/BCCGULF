@@ -39,6 +39,9 @@ namespace BCCGULF.BatchJobs
 
             try
             {
+                // Default is 4 minutes; batch updates that run plugins can take longer
+                ServiceClient.MaxConnectionTimeout = TimeSpan.FromMinutes(15);
+
                 using (var service = new ServiceClient(connectionString))
                 {
                     if (!service.IsReady)
@@ -56,6 +59,10 @@ namespace BCCGULF.BatchJobs
                     {
                         case "projected-leaves":
                             new ProjectedLeavesBackfillJob(service, tracingService, commit).Run();
+                            break;
+
+                        case "compoff-eligibility":
+                            new CompOffEligibilityBackfillJob(service, args, commit).Run();
                             break;
 
                         case "restore-leave-balances":
@@ -91,6 +98,11 @@ namespace BCCGULF.BatchJobs
             Console.WriteLine();
             Console.WriteLine("Jobs:");
             Console.WriteLine("  projected-leaves   Create Projected Leaves (current leave year) for existing Bookable Resources");
+            Console.WriteLine("  compoff-eligibility   Set Comp Off Eligibility on existing Attendance (weekend/holiday with In and Out Time)");
+            Console.WriteLine("        [--from yyyy-MM-dd]   Attendance Date on or after, default: 2026-11-01");
+            Console.WriteLine("        [--bypass-plugins]   skip custom plugins on the update (needs the bypass privilege)");
+            Console.WriteLine("        [--out <folder>]   where CSVs go, default: .\\compoff-output");
+            Console.WriteLine("        [--batch-size <n>]   updates per request, default: 50");
             Console.WriteLine("  restore-leave-balances   Restore Leave Balance fields from Audit History");
             Console.WriteLine("        [--user <systemuserid>]   default: Aditya Fernando (47054bd6-2454-f111-bec6-7ced8d57eff6)");
             Console.WriteLine("        [--from yyyy-MM-dd] [--to yyyy-MM-dd]   local dates, default: yesterday");
