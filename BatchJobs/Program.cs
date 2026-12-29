@@ -69,6 +69,14 @@ namespace BCCGULF.BatchJobs
                             new LeaveBalanceAuditRestoreJob(service, args, commit).Run();
                             break;
 
+                        case "previous-leave":
+                            new PreviousLeaveBackfillJob(service, args, commit).Run();
+                            break;
+
+                        case "link-workforce-planning":
+                            new WorkforcePlanningLinkJob(service, args, commit).Run();
+                            break;
+
                         default:
                             Console.Error.WriteLine("Unknown job: " + job);
                             PrintUsage();
@@ -103,6 +111,16 @@ namespace BCCGULF.BatchJobs
             Console.WriteLine("        [--bypass-plugins]   skip custom plugins on the update (needs the bypass privilege)");
             Console.WriteLine("        [--out <folder>]   where CSVs go, default: .\\compoff-output");
             Console.WriteLine("        [--batch-size <n>]   updates per request, default: 50");
+            Console.WriteLine("  previous-leave   Fill previous leave details on Pending Approval / Manager Approved Leave Requests");
+            Console.WriteLine("        [--record <bcc_leaverequestid>]   one record only (for a test)");
+            Console.WriteLine("        [--bypass-plugins]   skip custom plugins on the update (needs the bypass privilege)");
+            Console.WriteLine("        [--out <folder>]   where CSVs go, default: .\\previous-leave-output");
+            Console.WriteLine("  link-workforce-planning   Set Workforce Planning on Bookable Resources with the same Project, Type and Designation");
+            Console.WriteLine("        [--record <bookableresourceid>]   one resource only (for a test)");
+            Console.WriteLine("        [--include-inactive]   also update inactive Bookable Resources");
+            Console.WriteLine("        [--type-field <name>]   Workforce Planning Type field, default: the choice field named Type");
+            Console.WriteLine("        [--bypass-plugins]   skip custom plugins on the update (needs the bypass privilege)");
+            Console.WriteLine("        [--out <folder>]   where CSVs go, default: .\\workforce-planning-output");
             Console.WriteLine("  restore-leave-balances   Restore Leave Balance fields from Audit History");
             Console.WriteLine("        [--user <systemuserid>]   default: Aditya Fernando (47054bd6-2454-f111-bec6-7ced8d57eff6)");
             Console.WriteLine("        [--from yyyy-MM-dd] [--to yyyy-MM-dd]   local dates, default: yesterday");

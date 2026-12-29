@@ -44,6 +44,8 @@ namespace BCCGULF.Constants
         public const string PreviousLeaveDateTo = "bcc_previousleavedateto";
         /// <summary>Type: Decimal, RequiredLevel: None, MinValue: -100000000000, MaxValue: 100000000000, Precision: 2</summary>
         public const string PreviousLeaveDays = "bcc_previousleavedays";
+        /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_leavetype</summary>
+        public const string LastLeaveType = "bcc_lastleavetypeid";
 
         #endregion Attributes
 

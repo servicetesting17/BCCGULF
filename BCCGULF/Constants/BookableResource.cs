@@ -180,6 +180,8 @@ namespace BCCGULF.Constants
         public const string WeeklyRest = "bcc_weeklyrest";
         /// <summary>Type: Picklist, RequiredLevel: None, DisplayName: Workmans Comp, OptionSetType: Picklist, DefaultFormValue: -1</summary>
         public const string WorkmansComp = "bcc_workmanscomp";
+        /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_workforceplanning</summary>
+        public const string WorkforcePlanning = "bcc_workforceplanningid";
         /// <summary>Type: Currency, RequiredLevel: None, DisplayName: Accumulated Gratuity, DefaultFormValue: -1</summary>
         public const string AccumulatedGratuity = "bcc_accumulatedgratuity";
         /// <summary>Type: Currency, RequiredLevel: None, DisplayName: Gratuity Opening Balance, DefaultFormValue: -1</summary>

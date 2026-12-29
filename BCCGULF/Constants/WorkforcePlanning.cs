@@ -35,6 +35,8 @@ namespace BCCGULF.Constants
         public const string BookableResource = "bcc_bookableresourceid";
         /// <summary>Type: Lookup, RequiredLevel: None, Targets: bookableresource</summary>
         public const string Project = "bcc_projectid";
+        /// <summary>Type: Lookup, RequiredLevel: None, Targets: bcc_designation</summary>
+        public const string Position = "bcc_positionid";
  /// <summary>Type: String, RequiredLevel: None, MaxLength: 2000, Format: Text</summary>
         public const string Description = "bcc_description";
 

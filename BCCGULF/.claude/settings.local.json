@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet --list-sdks)",
+      "Bash(cd \"D:/Projects/BCCGULF/BCCGULF/BatchJobs\" && sed -n 80,200p Program.cs && ls Jobs && sed -n 1,60p Jobs/*.cs | head -80 && cat ConsoleTracingService.cs && cat ../BCCGULF/Constants/LeaveBalance.cs)",
+      "Bash(awk -F, 'NR>1 && $5==\"Holiday\"{c[$3\" \"$4]++} END{for\\(k in c\\) print k, c[k]}' compoff_preview_20261216_201058.csv)",
+      "Bash(awk -F, 'NR>1{c[$7]++} END{for\\(k in c\\) print c[k], k}' compoff_result_20261216_205651.csv)",
+      "PowerShell(\\(Get-Command python,py,node -ErrorAction SilentlyContinue | Select-Object Name,Source | Format-Table -AutoSize | Out-String\\); python --version; Get-Item 'C:\\\\Users\\\\DELL\\\\Downloads\\\\AttendanceRegularizationforStaffApproval_1_0_0_1.zip' | Select-Object Length,LastWriteTime; Get-ChildItem -LiteralPath 'D:\\\\Projects\\\\BCCGULF\\\\BCCGULF' | Select-Object Mode,Name)"
+    ]
+  }
+}

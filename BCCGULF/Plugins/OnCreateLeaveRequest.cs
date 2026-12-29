@@ -196,17 +196,17 @@ namespace BCCGULF.Plugins
                 string name = Common.Common.BuildLeaveRequestName(service, bookableResourceRef, leaveTypeRef,
                     target.GetAttributeValue<DateTime?>(LeaveRequest.StartTime), target.GetAttributeValue<DateTime?>(LeaveRequest.EndTime), leaveDays);
                 target[LeaveRequest.PrimaryName] = name;
-                // ———— Step 8: Fetch previous HR-approved leave request for this booker ————
+                // ———— Step 8: Fetch previous HR-approved leave request for this booker (any leave type) ————
                 string previousLeaveFetchXml = string.Format(@"
                     <fetch version='1.0' output-format='xml-platform' mapping='logical' distinct='false' top='1'>
                       <entity name='{0}'>
                         <attribute name='{1}' />
                         <attribute name='{2}' />
                         <attribute name='{3}' />
+                        <attribute name='{7}' />
                         <filter type='and'>
                           <condition attribute='{4}' operator='eq' value='{5}' />
                           <condition attribute='{6}' operator='eq' value='2' />
-                          <condition attribute='{7}' operator='eq' value='{8}' />
                         </filter>
                         <order attribute='createdon' descending='true' />
                       </entity>
@@ -218,9 +218,7 @@ namespace BCCGULF.Plugins
                     LeaveRequest.BookableResource,     // {4} bcc_bookableresourceid
                     bookableResourceRef.Id,            // {5} booker id
                     LeaveRequest.StatusReason,          // {6} statuscode (2 = HRApproved),
-                    LeaveRequest.LeaveType,
-                    leaveTypeRef.Id
-                    );                     
+                    LeaveRequest.LeaveType);           // {7} bcc_leavetypeid
 
                 var previousLeaveRequests = service.RetrieveMultiple(new FetchExpression(previousLeaveFetchXml));
                 tracingService.Trace("Previous HR-approved leave requests found: {0}", previousLeaveRequests.Entities.Count);
@@ -256,6 +254,11 @@ namespace BCCGULF.Plugins
                         target[LeaveRequest.PreviousLeaveDateTo] = previousEndTime.Value;
 
                     target[LeaveRequest.PreviousLeaveDays] = previousLeaveDays;
+
+                    var previousLeaveTypeRef = previousLeaveRequest.GetAttributeValue<EntityReference>(LeaveRequest.LeaveType);
+                    if (previousLeaveTypeRef != null)
+                        target[LeaveRequest.LastLeaveType] = new EntityReference(previousLeaveTypeRef.LogicalName, previousLeaveTypeRef.Id);
+
                     tracingService.Trace("Current leave request updated with previous leave information.");
                 }
                 else

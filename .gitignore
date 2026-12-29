@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+BatchJobs/workforce-planning-output/workforce_planning_preview_20261229_144321.csv
+BatchJobs/workforce-planning-output/workforce_planning_preview_20261229_144655.csv
+BatchJobs/workforce-planning-output/workforce_planning_preview_20261229_144838.csv
+BatchJobs/workforce-planning-output/workforce_planning_result_20261229_144838.csv

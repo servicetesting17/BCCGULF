@@ -20,8 +20,10 @@
     <Compile Include="..\BCCGULF\Constants\Attendence.cs" Link="Shared\Constants\Attendence.cs" />
     <Compile Include="..\BCCGULF\Constants\BookableResource.cs" Link="Shared\Constants\BookableResource.cs" />
     <Compile Include="..\BCCGULF\Constants\LeaveBalance.cs" Link="Shared\Constants\LeaveBalance.cs" />
+    <Compile Include="..\BCCGULF\Constants\LeaveRequest.cs" Link="Shared\Constants\LeaveRequest.cs" />
     <Compile Include="..\BCCGULF\Constants\LeaveType.cs" Link="Shared\Constants\LeaveType.cs" />
     <Compile Include="..\BCCGULF\Constants\ProjectedLeaves.cs" Link="Shared\Constants\ProjectedLeaves.cs" />
+    <Compile Include="..\BCCGULF\Constants\WorkforcePlanning.cs" Link="Shared\Constants\WorkforcePlanning.cs" />
   </ItemGroup>
 
 </Project>
